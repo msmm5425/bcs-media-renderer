@@ -170,6 +170,52 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
             self.assertIn("/botpay_tok/sendMessage", calls[1]["url"])
             self.assertIs(calls[1]["json"]["protect_content"], True)
 
+    def test_youtube_notifier_routes_to_operator_and_public_repo_sanitized(self):
+        import copy_master as cm
+        import notifier as ntf
+
+        sent = []
+
+        def _fake_post(url, json=None, timeout=15):
+            sent.append({"url": url, "json": json})
+            return mock.Mock(status_code=200)
+
+        with (
+            mock.patch.dict(
+                os.environ,
+                {
+                    "OPERATOR_BOT_TOKEN": "999:OP_YT_TOK",
+                    "OPERATOR_CHAT_ID": "777888",
+                    "TELEGRAM_BOT_TOKEN": "111:PAY_TOK",
+                    "ADMIN_TELEGRAM_ID": "111222",
+                },
+                clear=False,
+            ),
+            mock.patch.object(ntf.requests, "post", side_effect=_fake_post),
+        ):
+            ok = ntf.send_telegram_single("<b>YouTube Uploaded</b> https://youtu.be/abc123")
+
+        self.assertTrue(ok)
+        self.assertEqual(len(sent), 1)
+        self.assertIn("/bot999:OP_YT_TOK/sendMessage", sent[0]["url"])
+        self.assertEqual(sent[0]["json"]["chat_id"], "777888")
+
+        # YouTube description link uses Telegram Free Channel ONLY (no X link, no bybit-scanner URL)
+        self.assertIn("https://t.me/bcs_scn_247", cm.YOUTUBE_SOCIAL_LINKS_EN)
+        self.assertNotIn("x.com", cm.YOUTUBE_SOCIAL_LINKS_EN.lower())
+        self.assertNotIn("bybit-scanner", cm.COPY_PAGE_BASE_URL.lower())
+
+        # Public repo MUST NOT expose internal track names, exact trailing callbacks, or legacy URLs
+        root = Path(__file__).resolve().parent.parent
+        vs_txt = (root / "video_signal.py").read_text(encoding="utf-8")
+        for leaked in ("TTM Squeeze", "24H Breakout", "Deep Pullback", "Track D6 Spring", "SFP Reversal", "Top5 DNA"):
+            self.assertNotIn(leaked, vs_txt)
+        pt_txt = (root / "post_templates.py").read_text(encoding="utf-8")
+        self.assertNotIn("rumble.com/upload.php", pt_txt)
+        cfg_txt = (root / "config.py").read_text(encoding="utf-8")
+        self.assertNotIn("11.5", cfg_txt)
+        self.assertNotIn("12.0", cfg_txt)
+
 
 if __name__ == "__main__":
     unittest.main()

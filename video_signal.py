@@ -448,13 +448,7 @@ def generate_signal_chart_video_bytes(res, lang="kr_jp"):
     y_top_bound = max(_fwd(tp3_p), _fwd(candle_max_high)) + core_span * 0.14
     tf_name = {"720": "12H", "240": "4H", "60": "1H", "15": "15m"}.get(tf_str, "12H" if is_long else "1H")
     tf_label = f"{tf_name} · LONG-TERM" if is_long else f"{tf_name} · BYBIT"
-    track_badge = {
-        "TRACK_A": "TRACK A · TTM Squeeze", "TRACK_B": "TRACK B · 24H Breakout",
-        "TRACK_C": "TRACK C · Deep Pullback",
-        "TRACK_D": "LONG-TERM · Track D6 Spring" if ("D6" in sub_s or "스프링" in sub_s) else "LONG-TERM · Track D Macro",
-        "TRACK_E": "TRACK E · SFP Reversal", "TRACK_F": "TRACK F · BTC RS Leader",
-        "TRACK_G": "TRACK G · Short Squeeze", "TRACK_H": "TRACK H · Top5 DNA",
-    }.get(track_type, track_type)
+    track_badge = "BCS BULL ENGINE · HTF" if is_long else "BCS BULL ENGINE"
 
     decimals = 6 if price < 0.01 else (5 if price < 1 else (4 if price < 10 else (3 if price < 1000 else 2)))
     ai_nodes = build_coin_real_agent_nodes(res, is_profit=False, tp3_pct=p3, sl_pct=sl_pct)

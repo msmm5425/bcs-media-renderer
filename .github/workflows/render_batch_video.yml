@@ -58,6 +58,14 @@ jobs:
         run: |
           which ffmpeg >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-cjk fonts-noto-core)
 
+      - name: Restore & persist YouTube daily quota / dedup state
+        uses: actions/cache@v4
+        with:
+          path: state/yt_quota_state.json
+          key: yt-quota-state-${{ github.run_id }}
+          restore-keys: |
+            yt-quota-state-
+
       - name: Fetch pre-bundled OHLCV payload ephemerally from private core
         env:
           CORE_READ_PAT: ${{ secrets.CORE_READ_PAT }}

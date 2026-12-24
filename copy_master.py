@@ -22,16 +22,13 @@ from video_assets_3d import BRAND_FULL, BRAND_NAME, WATERMARK_HANDLE
 UPLOAD_TITLE_MAX_LEN = 100
 X_PROFILE_URL = "https://x.com/BCS_scanner"
 YOUTUBE_CHANNEL_URL = "https://www.youtube.com/@BCS_scanner"
-RUMBLE_SOCIAL_LINKS_EN = (
-    "Follow B.C.S Live:\n"
-    f"X (Real-Time Alerts): {X_PROFILE_URL}\n"
-    f"YouTube (14-Lang Auto-Sub & Packs): {YOUTUBE_CHANNEL_URL}"
+FREE_TELEGRAM_URL = (
+    os.getenv("FREE_CHANNEL_URL", "").strip()
+    or "https://t.me/bcs_scn_247"
 )
-YOUTUBE_SOCIAL_LINKS_EN = f"X (Real-Time Alerts): {X_PROFILE_URL}"
-COPY_PAGE_BASE_URL = (
-    os.getenv("BCS_COPY_PAGE_URL", "").strip()
-    or "https://msmm5425.github.io/bybit-scanner/copy.html"
-)
+YOUTUBE_SOCIAL_LINKS_EN = f"Telegram Free Review Channel: {FREE_TELEGRAM_URL}"
+RUMBLE_SOCIAL_LINKS_EN = YOUTUBE_SOCIAL_LINKS_EN
+COPY_PAGE_BASE_URL = os.getenv("BCS_COPY_PAGE_URL", "").strip()
 COUNTRY_BUTTON_LABELS = {
     "ja": "🇯🇵 일본어",
     "de": "🇩🇪 독일어",

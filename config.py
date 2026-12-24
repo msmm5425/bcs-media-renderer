@@ -10,13 +10,13 @@ from datetime import timedelta, timezone
 from typing import Any
 
 KST = timezone(timedelta(hours=9))
-FIXED_SL_PCT = 6
-LONGTERM_SL_PCT = 15
+FIXED_SL_PCT = 5
+LONGTERM_SL_PCT = 10
 X_CAPTURE_TELEGRAM_MAX_BYTES = 46 * 1024 * 1024
 AUTO_SEND_SIGNAL_MLA_ZIP = False
 USE_SIMPLE_TRAILING_100 = True
-SHORT_TRAILING_CALLBACK_PCT = 11.5
-LONG_TRAILING_CALLBACK_PCT = 12.0
+SHORT_TRAILING_CALLBACK_PCT = 10.0
+LONG_TRAILING_CALLBACK_PCT = 15.0
 
 
 def to_float(val: Any, default: float = 0.0) -> float:

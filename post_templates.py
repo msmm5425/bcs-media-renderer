@@ -618,8 +618,7 @@ def build_rumble_signal_post_message(res):
     )
 
     return (
-        f"<b>📺 [Rumble 영문 포착 복사 양식 · ${html.escape(base)}]</b>\n"
-        f"🔗 업로드: https://rumble.com/upload.php\n\n"
+        f"<b>📺 [영문 포착 복사 양식 · ${html.escape(base)}]</b>\n\n"
         f"<b>1) Title (터치 복사)</b>\n<code>{html.escape(rumble_title)}</code>\n\n"
         f"<b>2) Description (해시태그 포함 · 터치 복사)</b>\n<pre>{html.escape(rumble_desc)}</pre>"
     )
@@ -655,8 +654,7 @@ def build_rumble_profit_post_message(vp):
     )
 
     return (
-        f"<b>📺 [Rumble 영문 리플레이 복사 양식 · ${html.escape(base)}]</b>\n"
-        f"🔗 업로드: https://rumble.com/upload.php\n\n"
+        f"<b>📺 [영문 리플레이 복사 양식 · ${html.escape(base)}]</b>\n\n"
         f"<b>1) Title (터치 복사)</b>\n<code>{html.escape(rumble_title)}</code>\n\n"
         f"<b>2) Description (해시태그 포함 · 터치 복사)</b>\n<pre>{html.escape(rumble_desc)}</pre>"
     )
