@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+tmp_videos/
+tmp_charts/
+output/
+snapshots/
+audio_recipes/
+mla_outputs/
+state/
+queue/
+.env
