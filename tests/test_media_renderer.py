@@ -216,6 +216,66 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
         self.assertNotIn("11.5", cfg_txt)
         self.assertNotIn("12.0", cfg_txt)
 
+    def test_zero_tp_anywhere_in_video_html_thumbnail_tts_srt_and_youtube_meta(self):
+        import re
+        import copy_master as cm
+        import mla_audio_builder as mab
+        import youtube_uploader as ytu
+
+        tp_re = re.compile(r"\bTP\s*[1-5]?\b|take[\s-]*profit", re.IGNORECASE)
+
+        display_tps = []
+        for idx in range(1, 6):
+            pct = float(idx * 10.0)
+            px = 100.0 * (1.0 + pct / 100.0)
+            px_s = f"{px:.2f}"
+            bundle = cm.build_signal_v2_tp_copy_bundle(idx, px_s, pct, idx * 1.5, is_long=False)
+            display_tps.append({
+                "tier": idx,
+                "code": f"R{idx}",
+                "price": px,
+                "price_str": px_s,
+                "pct": pct,
+                "rr": idx * 1.5,
+                **bundle,
+            })
+
+        # 1) Thumbnail copy & rendered thumbnail HTML
+        thumb_copy = cm.get_signal_thumbnail_copy("en", tp5_pct=50.0)
+        self.assertIn("R5 RESISTANCE", thumb_copy["tp_line"])
+        self.assertIsNone(tp_re.search(json.dumps(thumb_copy, ensure_ascii=False)))
+        thumb_html = mab.render_signal_thumbnail_html("SOLUSDT", "SOL", display_tps, {"sector": "Layer 1"})
+        self.assertIsNone(tp_re.search(thumb_html))
+
+        # 2) TTS narration & cinema subtitles across ALL 10 locales
+        segs = cm.build_signal_v2_segment_items("SOL", "SHORT-TERM", "단기", "Layer 1", "$80B", "$2B", "100.00", "94.00", display_tps)
+        for sg in segs:
+            for k, v in sg.items():
+                if k in ("sub_en", "sub_ko_jp", "ko_meaning") or k.startswith("tts_"):
+                    self.assertIsNone(tp_re.search(str(v)), f"TP leaked in segment {sg['key']}.{k}: {v}")
+
+        # 3) On-screen V2 video HTML template (all visible HUD tags, badges, KPIs, pills)
+        root = Path(__file__).resolve().parent.parent
+        v2_src = (root / "video_signal_v2.py").read_text(encoding="utf-8")
+        for forbidden_ui in ("TP1 +", "TP2 +", "TP3 +", "TP4 +", "TP5 +", "TP5 MAX", "TP1-TP5", "TP1-TP3", "TP4 ZOOM", "TP5 FULL", ">TP{t_idx}<", "· TP' + arrMax", "'TP' + arrMax"):
+            self.assertNotIn(forbidden_ui, v2_src, f"Visible TP UI still in video_signal_v2.py: {forbidden_ui}")
+
+        # 4) 14-language YouTube 4-coin pack & single metadata + youtube_uploader sanitizers
+        pack_items = [
+            {"symbol": "SOLUSDT", "base_coin": "SOL", "price": 100.0, "entry_low": 99.7, "entry_high": 100.2, "display_tps": display_tps},
+            {"symbol": "ARBUSDT", "base_coin": "ARB", "price": 1.0, "entry_low": 0.997, "entry_high": 1.002, "display_tps": display_tps},
+        ]
+        all_langs = ["en"] + list(cm.get_active_yt_localization_locales("growth"))
+        pack_meta = cm.build_capture_pack_youtube_meta_dict(pack_items, [{"t": 0.0, "label_en": "$SOL"}], langs=all_langs)
+        for lc, blk in pack_meta.items():
+            self.assertIsNone(tp_re.search(blk["title"]), f"TP leaked in pack title ({lc}): {blk['title']}")
+            self.assertIsNone(tp_re.search(blk["description"]), f"TP leaked in pack desc ({lc}): {blk['description']}")
+            self.assertIn("https://t.me/bcs_scn_247", blk["description"])
+            self.assertNotIn("x.com/BCS_scanner", blk["description"])
+
+        self.assertEqual(ytu.sanitize_youtube_title("SOL TP1-TP5 Take Profit Alert"), "SOL R1–R5 resistance level Alert")
+        self.assertIsNone(tp_re.search(rbvr.relabel_non_advisory_copy("TP1-TP5 (TP) TP3 Take Profit")))
+
 
 if __name__ == "__main__":
     unittest.main()

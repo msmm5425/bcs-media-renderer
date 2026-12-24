@@ -205,7 +205,7 @@ def build_display_tp5_levels(res, df_1h=None, df_1d=None):
         copy_blk = build_signal_v2_tp_copy_bundle(idx, _px(px), pct, rr, is_long=is_long)
         lv_dict = {
             "tier": idx,
-            "code": f"TP{idx}",
+            "code": f"R{idx}",
             "price": round_price_sig(px),
             "price_str": _px(px),
             "pct": pct,
@@ -339,7 +339,7 @@ def _build_v2_signal_narration_spec(res, coin_meta, display_tps, total_sec=V2_TO
         {"t": round(intro_s, 1), "label_en": f"15m Live Candle Scan · ${base}"},
         {"t": round(phase_bounds["aiStart"], 1), "label_en": "AI Neural Engine & 10-Node Telemetry"},
         {"t": round(phase_bounds["detectAt"], 1), "label_en": "Detection Zone & Strategy Invalidation"},
-        {"t": round(tp_timings[1]["drawStart"], 1), "label_en": "TP1-TP5 Arrival & Reason Breakdown"},
+        {"t": round(tp_timings[1]["drawStart"], 1), "label_en": "R1–R5 Resistance Map & Breakdown"},
         {"t": round(phase_bounds["summaryStart"], 1), "label_en": "Full Map & Secret Reveal Teaser"},
     ])
 
@@ -657,10 +657,10 @@ def _render_v2_html(cfg_obj, display_tps, coin_meta, icon_b64, lang="en"):
         t_idx = lv["tier"]
         col_cls = f"tp-col-{t_idx}"
         exp = lv["explanation_en"] if is_en else lv["explanation_ko"]
-        wait_lbl = f"🔒 Unlocks on TP{t_idx} arrow arrival" if is_en else f"🔒 TP{t_idx} 화살표 도달 시 공개"
+        wait_lbl = f"🔒 Unlocks on R{t_idx} resistance arrival" if is_en else f"🔒 R{t_idx} 저항선 도달 시 공개"
         tier_rows.append(
             f'<div class="tp-row waiting" id="tp-row-{t_idx}">'
-            f'<div class="tp-row-top"><span class="tp-badge {col_cls}">TP{t_idx}</span>'
+            f'<div class="tp-row-top"><span class="tp-badge {col_cls}">R{t_idx}</span>'
             f'<span class="tp-px" id="tp-px-{t_idx}" data-px="{html.escape(lv["price_str"])}">🔒 ••••</span>'
             f'<span class="tp-pct {col_cls}" id="tp-pct-{t_idx}" data-pct="+{lv["pct"]:.1f}%">🔒 WAIT</span></div>'
             f'<div class="tp-exp" id="tp-exp-{t_idx}" data-reason="{html.escape(exp)}" data-wait="{html.escape(wait_lbl)}">{html.escape(wait_lbl)}</div></div>'
@@ -680,9 +680,9 @@ def _render_v2_html(cfg_obj, display_tps, coin_meta, icon_b64, lang="en"):
     )
 
     zone_leg = (
-        '15M SCAN · PROGRESSIVE TARGETS'
+        '15M SCAN · RESISTANCE ZONES'
         if is_en
-        else '15분 스캔 · 순차 목표 공개'
+        else '15분 스캔 · 순차 저항 공개'
     )
     kpi_init_title = "15M LIVE CANDLE SCAN" if is_en else "실시간 차트 스캔 중"
 
@@ -784,12 +784,12 @@ body{{width:{VIDEO_W_16X9}px;height:{VIDEO_H_16X9}px;overflow:hidden;background:
     <div class="macro-frame-pill" id="macro-pill">🔭 MACRO FRAME · 4H</div>
     <div id="zone-overlay"></div>
     {build_vertical_rocket_arrow_svg_html(V2_LEFT_W - 8, V2_STAGE_H - 8)}
-    <div class="tv-tag" id="tag1" style="background:#4cc9f0">TP1 +{display_tps[0]['pct']:.1f}%</div>
-    <div class="tv-tag" id="tag2" style="background:#38bdf8">TP2 +{display_tps[1]['pct']:.1f}%</div>
-    <div class="tv-tag" id="tag3" style="background:#00e5ff">TP3 +{display_tps[2]['pct']:.1f}%</div>
-    <div class="tv-tag" id="tag4" style="background:#ffd166">TP4 +{display_tps[3]['pct']:.1f}%</div>
-    <div class="tv-tag" id="tag5" style="background:#00ff9d">TP5 +{display_tps[4]['pct']:.1f}%</div>
-    <div class="tv-measure-box" id="measure-box">TP5 MAX +{tp5['pct']:.1f}% ({html.escape(tp5['price_str'])})</div>
+    <div class="tv-tag" id="tag1" style="background:#4cc9f0">R1 +{display_tps[0]['pct']:.1f}%</div>
+    <div class="tv-tag" id="tag2" style="background:#38bdf8">R2 +{display_tps[1]['pct']:.1f}%</div>
+    <div class="tv-tag" id="tag3" style="background:#00e5ff">R3 +{display_tps[2]['pct']:.1f}%</div>
+    <div class="tv-tag" id="tag4" style="background:#ffd166">R4 +{display_tps[3]['pct']:.1f}%</div>
+    <div class="tv-tag" id="tag5" style="background:#00ff9d">R5 +{display_tps[4]['pct']:.1f}%</div>
+    <div class="tv-measure-box" id="measure-box">R5 RESISTANCE +{tp5['pct']:.1f}% ({html.escape(tp5['price_str'])})</div>
     {intro_html}
   </div>
   <div class="footbar">
@@ -929,12 +929,12 @@ function syncFrameIfNeeded(targetKey, highestTpIdx){{
   }}
   const hzLbl = C.isEn ? (C.is_long ? 'MACRO' : 'SWING') : (C.is_long ? '장기' : '단기');
   if(targetKey === '4h'){{
-    elTfPill.textContent = C.isEn ? ('4H MACRO · TP4 ZOOM') : ('4H 상위봉 · 차트 확장');
-    elMacroPill.textContent = C.isEn ? '🔭 4H MACRO FRAME · TP4 EXPANDED VIEW' : '🔭 4시간봉(4H) 매크로 전환 · TP4';
+    elTfPill.textContent = C.isEn ? ('4H MACRO · R4 ZONE') : ('4H 상위봉 · R4 확장');
+    elMacroPill.textContent = C.isEn ? '🔭 4H MACRO FRAME · R4 RESISTANCE VIEW' : '🔭 4시간봉(4H) 매크로 전환 · R4';
     elMacroPill.style.display = 'inline-flex';
   }} else if(targetKey === '1d'){{
-    elTfPill.textContent = C.isEn ? ('1D MACRO · TP5 FULL MAP') : ('1D 일봉 · 전체 대시세 지도');
-    elMacroPill.textContent = C.isEn ? '🔭 1D MACRO FRAME · TP5 FULL EXTENSION' : '🔭 일봉(1D) 매크로 전환 · TP5';
+    elTfPill.textContent = C.isEn ? ('1D MACRO · R5 FULL MAP') : ('1D 일봉 · R5 전체 지도');
+    elMacroPill.textContent = C.isEn ? '🔭 1D MACRO FRAME · R5 FULL STRUCTURE' : '🔭 일봉(1D) 매크로 전환 · R5';
     elMacroPill.style.display = 'inline-flex';
   }} else {{
     elTfPill.textContent = C.isEn ? ((F.tfName || '15m') + ' CANDLES · ' + hzLbl) : ((F.tfName || '15m') + ' 시간봉 · ' + hzLbl);
@@ -1191,16 +1191,16 @@ window.__renderFrame = function(fi){{
   if(legEl){{
     if(t < aiStart) legEl.textContent = C.isEn ? '15M LIVE SCAN' : '15분 실시간 스캔';
     else if(t < detectAt) legEl.textContent = C.isEn ? 'AI TELEMETRY LOCK' : 'AI 지표 검증';
-    else if(drawMax <= 3) legEl.textContent = C.isEn ? '15M · TP1-TP3 TARGETS' : '15분 · TP1~TP3 저항선';
-    else if(drawMax === 4) legEl.textContent = C.isEn ? '4H MACRO · TP4 ZOOM' : '4H 매크로 · TP4 확장';
-    else if(t < (pb.summaryStart || 84.0)) legEl.textContent = C.isEn ? '1D MACRO · TP5 FULL MAP' : '1D 일봉 · TP5 최종 확장';
-    else legEl.textContent = C.isEn ? 'FULL RESULT MAP' : '전체 결과 지도';
+    else if(drawMax <= 3) legEl.textContent = C.isEn ? '15M · R1–R3 RESISTANCE' : '15분 · R1~R3 저항선';
+    else if(drawMax === 4) legEl.textContent = C.isEn ? '4H MACRO · R4 ZONE' : '4H 매크로 · R4 저항선';
+    else if(t < (pb.summaryStart || 84.0)) legEl.textContent = C.isEn ? '1D MACRO · R5 FULL MAP' : '1D 일봉 · R5 저항선';
+    else legEl.textContent = C.isEn ? 'FULL RESISTANCE MAP' : '전체 저항 지도';
   }}
 
   const kpiT = document.getElementById('kpi-title'), kpiV = document.getElementById('kpi-val'), kpiS = document.getElementById('kpi-sub');
   if(arrMax >= 1){{
     const lv = C.tps[arrMax - 1];
-    kpiT.textContent = C.isEn ? ('DISTANCE FROM DETECTION · TP' + arrMax) : ('감지 후 도달 거리 · TP' + arrMax);
+    kpiT.textContent = C.isEn ? ('DISTANCE FROM DETECTION · R' + arrMax) : ('감지 후 저항 거리 · R' + arrMax);
     kpiV.textContent = '+' + lv.pct.toFixed(1) + '%';
     kpiS.textContent = (C.isEn ? 'Detected ' : '감지가 ') + C.entryStr + ' → ' + lv.price_str;
   }} else if(isDetected){{
@@ -1227,12 +1227,12 @@ window.__renderFrame = function(fi){{
   else if(isDetected && arrMax === 0){{ bMode = 'spotted'; bTag = 'DETECTED!'; bCol = '#38bdf8'; }}
   else if(arrMax >= 1 && t < (pb.summaryStart || 84.0)){{
     bMode = arrMax >= 3 ? 'dollar' : 'bullish';
-    bTag = 'TP' + arrMax + ' ARRIVED ✓';
+    bTag = 'R' + arrMax + ' REACHED ✓';
     bCol = arrMax >= 4 ? '#ffd166' : '#00ff9d';
   }}
   else if(arrMax >= 1 && t < (pb.teaserStart || 90.0)){{
     bMode = 'star';
-    bTag = 'TP' + arrMax + ' FULL MAP ✓';
+    bTag = 'R' + arrMax + ' FULL MAP ✓';
     bCol = '#00ff9d';
   }}
   else if(t >= (pb.teaserStart || 90.0) && t < (pb.exitStart || 96.0)){{ bMode = 'star'; bTag = 'SECRET KEY ★'; bCol = '#ffd166'; }}

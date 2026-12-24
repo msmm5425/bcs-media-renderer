@@ -171,9 +171,22 @@ def assert_no_hangul_text(text: str, field_name: str = "metadata") -> None:
         raise ValueError(f"Korean/Hangul text blocked in YouTube {field_name}")
 
 
+def _strip_tp_terminology(text: str) -> str:
+    """Enforce zero TP / Take Profit wording across all YouTube titles, descriptions, and tags."""
+    s = str(text or "")
+    s = re.sub(r"\bTP\s*1\s*[-–~〜]\s*TP\s*5\b", "R1–R5", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bTP\s*([1-5])\b", r"R\1", s, flags=re.IGNORECASE)
+    s = re.sub(r"\(\s*TP\s*\)", "(R1–R5)", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bTP-Referenzwerte\b", "R1–R5 Referenzwerte", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bTP-niveaus\b", "R1–R5 niveaus", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bTP\b", "R1–R5", s, flags=re.IGNORECASE)
+    s = re.sub(r"\btake[\s-]*profit\b", "resistance level", s, flags=re.IGNORECASE)
+    return s
+
+
 def sanitize_youtube_title(title: str, fallback: str = "B.C.S Live Chart Scan") -> str:
-    """<, > 및 제어문자/줄바꿈 제거, 100자 초과 시 단어/구분자 경계 절단(수치·티커·UTF-8 · 원형 보존), 한글 강제 차단."""
-    cleaned = _strip_angle_and_ctrl(title, keep_newlines=False)
+    """<, > 및 제어문자/줄바꿈 제거, 100자 초과 시 단어/구분자 경계 절단(수치·티커·UTF-8 · 원형 보존), 한글·TP 강제 차단."""
+    cleaned = _strip_tp_terminology(_strip_angle_and_ctrl(title, keep_newlines=False))
     if not cleaned:
         cleaned = _strip_angle_and_ctrl(fallback, keep_newlines=False) or "B.C.S Live Chart Scan"
     if len(cleaned) > 100:
@@ -196,8 +209,8 @@ def sanitize_youtube_title(title: str, fallback: str = "B.C.S Live Chart Scan") 
 
 
 def sanitize_youtube_description(description: str, max_len: int = 5000) -> str:
-    """<, > 제거, 5,000자 제한 준수(초과 시 하단 NFA 면책 문구 보존), 한글·팁 문구 0% 검증."""
-    cleaned = _strip_angle_and_ctrl(description, keep_newlines=True)
+    """<, > 제거, 5,000자 제한 준수(초과 시 하단 NFA 면책 문구 보존), 한글·TP·팁 문구 0% 검증."""
+    cleaned = _strip_tp_terminology(_strip_angle_and_ctrl(description, keep_newlines=True))
     if not cleaned:
         cleaned = NFA_DISCLAIMER_FALLBACK_EN
     if "NFA" not in cleaned:

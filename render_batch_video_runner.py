@@ -55,11 +55,16 @@ FREE_CHANNEL_CTA_LABEL = "⚡ Want Real-Time BCS Scanner?"
 
 
 def relabel_non_advisory_copy(text: str) -> str:
-    """Option 2-A compliance sanitizer: replace TP1..TP5 with objective Ref Level 1..5."""
+    """Strict non-advisory compliance sanitizer: ZERO TP/TP1–TP5/Take Profit anywhere -> R1–R5 Resistance."""
     s = str(text or "")
-    s = re.sub(r"\bTP\s*([1-5])\b", r"Ref Level \1", s, flags=re.IGNORECASE)
-    s = re.sub(r"\btake[\s-]*profit\b", "reference level", s, flags=re.IGNORECASE)
-    s = re.sub(r"\bMax Reference Result \(Ref Level 5\)", "Extended Chart Ref (Level 5)", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bTP\s*1\s*[-–~〜]\s*TP\s*5\b", "R1–R5", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bTP\s*([1-5])\b", r"R\1", s, flags=re.IGNORECASE)
+    s = re.sub(r"\(\s*TP\s*\)", "(R1–R5)", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bTP-Referenzwerte\b", "R1–R5 Referenzwerte", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bTP-niveaus\b", "R1–R5 niveaus", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bTP\b", "R1–R5", s, flags=re.IGNORECASE)
+    s = re.sub(r"\btake[\s-]*profit\b", "resistance level", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bMax Reference Result \(R5\)", "Extended Resistance (R5)", s, flags=re.IGNORECASE)
     return s
 
 

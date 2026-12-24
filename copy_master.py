@@ -370,10 +370,23 @@ FORBIDDEN_TIP_PATTERNS = (
 SIMPLIFIED_CN_FORBIDDEN_CHARS = set("扫测条开侦标复盘与档遗损训频订阅钟观战顾选错币龙涨额仅议费区撑无结胜线价图势资风险仓亏发实战弹总关铃")
 
 RUMBLE_DISCLAIMER_EN_COPY = (
-    "Detected Price, SL, and Reference Resistance (TP) on this account are merely algorithmic scanner outputs "
+    "Detected Price, SL, and Reference Resistance (R1–R5) on this account are merely algorithmic scanner outputs "
     "based on detected strategy criteria and do not constitute a recommendation to buy or sell any specific asset, "
     "nor do they guarantee returns. Digital assets carry risk of principal loss, and you are solely responsible for all investment decisions."
 )
+
+
+def sanitize_resistance_copy(text):
+    """Enforce zero TP / Take Profit terminology across video overlays, TTS voiceover, subtitles, and metadata."""
+    s = str(text or "")
+    s = re.sub(r"\bTP\s*1\s*[-–~〜]\s*TP\s*5\b", "R1–R5", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bTP\s*([1-5])\b", r"R\1", s, flags=re.IGNORECASE)
+    s = re.sub(r"\(\s*TP\s*\)", "(R1–R5)", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bTP-Referenzwerte\b", "R1–R5 Referenzwerte", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bTP-niveaus\b", "R1–R5 niveaus", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bTP\b", "R1–R5", s, flags=re.IGNORECASE)
+    s = re.sub(r"\btake[\s-]*profit\b", "resistance level", s, flags=re.IGNORECASE)
+    return s
 
 X_DISCLAIMER_EN_COPY = (
     "Algorithmic scanner outputs only — not investment advice or return guarantee (NFA). DYOR."
@@ -583,80 +596,82 @@ def build_signal_v2_tp_copy_bundle(tier, px_str, pct, rr, is_long=False):
         exp_en = f"15m/1H swing ceiling ({px_str}, {rr_s}R liquidity shelf)"
         exp_ko = f"15m·1H 직전 스윙 상단({px_str}) · {rr_s}R 첫 매물대 돌파"
         tts = {
-            "en": f"TP1 reached at plus {p_s} percent, {px_str}. Detected at our {rr_s}R intraday liquidity shelf above the recent 15-minute and 1-hour swing ceiling.",
-            "ko": f"1차 저항 TP1 도달, 감지 후 플러스 {p_s}퍼센트, {px_str}입니다. 손절 대비 {rr_s}배 거리의 15분·1시간 직전 스윙 상단 첫 매물대 돌파 구간으로 감지되었습니다.",
-            "ja": f"第1目標TP1に到達、検出からプラス{p_s}パーセント、{px_str}。リスク比{rr_s}倍の直近15分・1時間足スイング供給帯として検出されました。",
-            "de": f"TP1 erreicht bei plus {p_s} Prozent und {px_str}: erkannt am ersten {rr_s}R Liquiditätsziel des 15m- und 1H-Swinghochs.",
-            "zh_tw": f"抵達第一阻力 TP1，偵測後上漲正 {p_s}%、目標價 {px_str}，偵測為 {rr_s} 倍風報比的 15 分鐘與 1 小時前高籌碼壓力區。",
-            "es": f"TP1 alcanzado en más {p_s} por ciento, {px_str}. Detectado en nuestro primer nivel de liquidez de {rr_s}R sobre el techo de 15m y 1H.",
-            "ar": f"تم الوصول إلى الهدف الأول TP1 بنسبة موجب {p_s} بالمئة عند {px_str}، وقد رُصد كأول مستوى سيولة بعائد {rr_s} ضعف.",
-            "fr": f"TP1 atteint à plus {p_s} pour cent, {px_str}. Détecté comme premier seuil de liquidité {rr_s}R sur 15m et 1H.",
-            "ru": f"TP1 достигнут на плюс {p_s} процента, {px_str}: зафиксирован как первая полка ликвидности {rr_s}R на 15m и 1H.",
-            "pt_br": f"TP1 atingido em mais {p_s} por cento, {px_str}. Detectado na primeira faixa de liquidez de {rr_s}R em 15 minutos e 1 hora.",
+            "en": f"Resistance R1 reached at plus {p_s} percent, {px_str}. Detected at our {rr_s}R intraday liquidity shelf above the recent 15-minute and 1-hour swing ceiling.",
+            "ko": f"1차 저항 R1 도달, 감지 후 플러스 {p_s}퍼센트, {px_str}입니다. 손절 대비 {rr_s}배 거리의 15분·1시간 직전 스윙 상단 첫 매물대 돌파 구간으로 감지되었습니다.",
+            "ja": f"第1レジスタンスR1に到達、検出からプラス{p_s}パーセント、{px_str}。リスク比{rr_s}倍の直近15分・1時間足スイング供給帯として検出されました。",
+            "de": f"Widerstand R1 erreicht bei plus {p_s} Prozent und {px_str}: erkannt an der ersten {rr_s}R Liquiditätszone des 15m- und 1H-Swinghochs.",
+            "zh_tw": f"抵達第一阻力 R1，偵測後上漲正 {p_s}%、價位 {px_str}，偵測為 {rr_s} 倍風報比的 15 分鐘與 1 小時前高籌碼壓力區。",
+            "es": f"Resistencia R1 alcanzada en más {p_s} por ciento, {px_str}. Detectado en nuestro primer nivel de liquidez de {rr_s}R sobre el techo de 15m y 1H.",
+            "ar": f"تم الوصول إلى المقاومة الأولى R1 بنسبة موجب {p_s} بالمئة عند {px_str}، وقد رُصد كأول مستوى سيولة بعائد {rr_s} ضعف.",
+            "fr": f"Résistance R1 atteinte à plus {p_s} pour cent, {px_str}. Détecté comme premier seuil de liquidité {rr_s}R sur 15m et 1H.",
+            "ru": f"Сопротивление R1 достигнуто на плюс {p_s} процента, {px_str}: зафиксирован как первая полка ликвидности {rr_s}R на 15m и 1H.",
+            "pt_br": f"Resistência R1 atingida em mais {p_s} por cento, {px_str}. Detectado na primeira faixa de liquidez de {rr_s}R em 15 minutos e 1 hora.",
         }
     elif tier == 2:
         exp_en = f"1H high-volume node & pivot ({px_str}, {rr_s}R acceleration gate)"
         exp_ko = f"1H 거래량 밀집 구조벽({px_str}) · {rr_s}R 추세 가속 분기점"
         tts = {
-            "en": f"TP2 arrived at plus {p_s} percent, {px_str}. Detected at the core {rr_s}R 1-hour high-volume node and acceleration pivot.",
-            "ko": f"2차 저항 TP2 도달, 감지 후 플러스 {p_s}퍼센트, {px_str}입니다. {rr_s}배 거리의 1시간봉 핵심 거래량 밀집 매물대이자 추세 가속 분기점으로 감지되었습니다.",
-            "ja": f"第2目標TP2に到達、プラス{p_s}パーセント、{px_str}。{rr_s}倍距離の1時間足出来高集中ノード突破分岐点として検出されました。",
-            "de": f"TP2 erreicht bei plus {p_s} Prozent und {px_str}: erkannt am zentralen {rr_s}R Volumenknoten im Stundenchart.",
-            "zh_tw": f"抵達第二阻力 TP2，偵測後距離正 {p_s}%、價位 {px_str}，偵測為 {rr_s} 倍風報比的 1 小時圖高成交密集壓力帶。",
-            "es": f"TP2 alcanzado en más {p_s} por ciento, {px_str}. Detectado en la zona clave de alto volumen de 1 hora ({rr_s}R).",
-            "ar": f"تم بلوغ الهدف الثاني TP2 بنسبة موجب {p_s} بالمئة عند {px_str}، وقد رُصد عند عقدة السيولة الرئيسية على إطار الساعة.",
-            "fr": f"TP2 atteint à plus {p_s} pour cent, {px_str}. Détecté sur le nœud de volume majeur 1 heure avec ratio {rr_s}R.",
-            "ru": f"TP2 достигнут на плюс {p_s} процента, {px_str}: определён как ключевой объёмный узел часового графика ({rr_s}R).",
-            "pt_br": f"TP2 atingido em mais {p_s} por cento, {px_str}. Detectado na zona central de alto volume de 1 hora com alvo {rr_s}R.",
+            "en": f"Resistance R2 arrived at plus {p_s} percent, {px_str}. Detected at the core {rr_s}R 1-hour high-volume node and acceleration pivot.",
+            "ko": f"2차 저항 R2 도달, 감지 후 플러스 {p_s}퍼센트, {px_str}입니다. {rr_s}배 거리의 1시간봉 핵심 거래량 밀집 매물대이자 추세 가속 분기점으로 감지되었습니다.",
+            "ja": f"第2レジスタンスR2に到達、プラス{p_s}パーセント、{px_str}。{rr_s}倍距離の1時間足出来高集中ノード突破分岐点として検出されました。",
+            "de": f"Widerstand R2 erreicht bei plus {p_s} Prozent und {px_str}: erkannt am zentralen {rr_s}R Volumenknoten im Stundenchart.",
+            "zh_tw": f"抵達第二阻力 R2，偵測後距離正 {p_s}%、價位 {px_str}，偵測為 {rr_s} 倍風報比的 1 小時圖高成交密集壓力帶。",
+            "es": f"Resistencia R2 alcanzada en más {p_s} por ciento, {px_str}. Detectado en la zona clave de alto volumen de 1 hora ({rr_s}R).",
+            "ar": f"تم بلوغ المقاومة الثانية R2 بنسبة موجب {p_s} بالمئة عند {px_str}، وقد رُصد عند عقدة السيولة الرئيسية على إطار الساعة.",
+            "fr": f"Résistance R2 atteinte à plus {p_s} pour cent, {px_str}. Détecté sur le nœud de volume majeur 1 heure avec ratio {rr_s}R.",
+            "ru": f"Сопротивление R2 достигнуто на плюс {p_s} процента, {px_str}: определён как ключевой объёмный узел часового графика ({rr_s}R).",
+            "pt_br": f"Resistência R2 atingida em mais {p_s} por cento, {px_str}. Detectado na zona central de alto volume de 1 hora ({rr_s}R).",
         }
     elif tier == 3:
-        exp_en = f"4H Fibonacci 1.618 impulse target ({px_str}, {rr_s}R wave peak)"
-        exp_ko = f"4H 추세 확장 Fib 1.618 목표({px_str}) · {rr_s}R 3파동 완성선"
+        exp_en = f"4H Fibonacci 1.618 impulse zone ({px_str}, {rr_s}R wave peak)"
+        exp_ko = f"4H 추세 확장 Fib 1.618 저항({px_str}) · {rr_s}R 3파동 완성선"
         tts = {
-            "en": f"TP3 hit at plus {p_s} percent, {px_str}. Detected at the {rr_s}R 4-hour Fibonacci 1.618 three-wave impulse completion zone.",
-            "ko": f"3차 저항 TP3 도달, 감지 후 플러스 {p_s}퍼센트, {px_str}입니다. {rr_s}배 거리의 4시간봉 추세 확장 피보나치 1.618 임펄스 완성 구간으로 감지되었습니다.",
-            "ja": f"第3目標TP3に到達、プラス{p_s}パーセント、{px_str}。{rr_s}倍距離の4時間足フィボナッチ1.618拡張目標として検出されました。",
-            "de": f"TP3 erreicht bei plus {p_s} Prozent und {px_str}: erkannt als {rr_s}R Ziel der 4H-Fibonacci-1.618-Erweiterung.",
-            "zh_tw": f"抵達第三阻力 TP3，偵測後距離正 {p_s}%、目標 {px_str}，偵測為 4 小時趨勢延伸黃金比例 1.618 目標位。",
-            "es": f"TP3 alcanzado en más {p_s} por ciento, {px_str}. Detectado como objetivo Fibonacci 1.618 de 4 horas ({rr_s}R).",
-            "ar": f"تم الوصول إلى TP3 بنسبة موجب {p_s} بالمئة عند {px_str}، وقد رُصد عند امتداد فيبوناتشي 1.618 على الأربع ساعات.",
-            "fr": f"TP3 atteint à plus {p_s} pour cent, {px_str}. Détecté comme extension Fibonacci 1.618 en 4 heures ({rr_s}R).",
-            "ru": f"TP3 достигнут на плюс {p_s} процента, {px_str}: зафиксирован как цель Фибоначчи 1.618 на 4H-графике ({rr_s}R).",
-            "pt_br": f"TP3 atingido em mais {p_s} por cento, {px_str}. Detectado no alvo Fibonacci 1.618 em 4 horas ({rr_s}R).",
+            "en": f"Resistance R3 reached at plus {p_s} percent, {px_str}. Detected at the {rr_s}R 4-hour Fibonacci 1.618 three-wave impulse completion zone.",
+            "ko": f"3차 저항 R3 도달, 감지 후 플러스 {p_s}퍼센트, {px_str}입니다. {rr_s}배 거리의 4시간봉 추세 확장 피보나치 1.618 임펄스 완성 구간으로 감지되었습니다.",
+            "ja": f"第3レジスタンスR3に到達、プラス{p_s}パーセント、{px_str}。{rr_s}倍距離の4時間足フィボナッチ1.618拡張ゾーンとして検出されました。",
+            "de": f"Widerstand R3 erreicht bei plus {p_s} Prozent und {px_str}: erkannt als {rr_s}R Zone der 4H-Fibonacci-1.618-Erweiterung.",
+            "zh_tw": f"抵達第三阻力 R3，偵測後距離正 {p_s}%、價位 {px_str}，偵測為 4 小時趨勢延伸黃金比例 1.618 阻力位。",
+            "es": f"Resistencia R3 alcanzada en más {p_s} por ciento, {px_str}. Detectado en la extensión Fibonacci 1.618 de 4 horas ({rr_s}R).",
+            "ar": f"تم الوصول إلى المقاومة الثالثة R3 بنسبة موجب {p_s} بالمئة عند {px_str}، وقد رُصد عند امتداد فيبوناتشي 1.618 على الأربع ساعات.",
+            "fr": f"Résistance R3 atteinte à plus {p_s} pour cent, {px_str}. Détecté comme extension Fibonacci 1.618 en 4 heures ({rr_s}R).",
+            "ru": f"Сопротивление R3 достигнуто на плюс {p_s} процента, {px_str}: зафиксирован как зона Фибоначчи 1.618 на 4H-графике ({rr_s}R).",
+            "pt_br": f"Resistência R3 atingida em mais {p_s} por cento, {px_str}. Detectado na zona Fibonacci 1.618 em 4 horas ({rr_s}R).",
         }
     elif tier == 4:
         exp_en = f"Daily swing ceiling & Fib 2.618 ({px_str}, {rr_s}R macro pivot)"
         exp_ko = f"일봉(1D) 중기 매물대 · Fib 2.618 ({px_str}) · {rr_s}R 전환 구간"
         tts = {
-            "en": f"TP4 arrived at plus {p_s} percent, {px_str}. Detected at this {rr_s}R daily chart supply ceiling and Fibonacci 2.618 pivot.",
-            "ko": f"차트 확장 4차 저항 TP4 도달, 감지 후 플러스 {p_s}퍼센트, {px_str}입니다. {rr_s}배 거리의 일봉 중기 매물대 상단과 피보나치 2.618 전환선으로 감지되었습니다.",
-            "ja": f"スケール拡大でTP4到達、プラス{p_s}パーセント、{px_str}。{rr_s}倍距離の日足中期サプライ帯・フィボナッチ2.618節目として検出されました。",
-            "de": f"Zoom-Out auf TP4 bei plus {p_s} Prozent und {px_str}: erkannt am {rr_s}R Tages-Fibonacci-2.618-Pivot.",
-            "zh_tw": f"放大格局抵達 TP4，偵測後距離正 {p_s}%、目標 {px_str}，偵測為日線級別中期壓力區與費波納奇 2.618 轉折位。",
-            "es": f"TP4 alcanzado en más {p_s} por ciento, {px_str}. Detectado en el techo diario y pivote Fibonacci 2.618 ({rr_s}R).",
-            "ar": f"تم الوصول إلى TP4 بنسبة موجب {p_s} بالمئة عند {px_str}، وقد رُصد عند مقاومة الإطار اليومي ومحور فيبوناتشي 2.618.",
-            "fr": f"TP4 atteint à plus {p_s} pour cent, {px_str}. Détecté sur la zone journalière et pivot Fibonacci 2.618 ({rr_s}R).",
-            "ru": f"TP4 достигнут на плюс {p_s} процента, {px_str}: выявлен на дневной зоне предложения и уровне 2.618 ({rr_s}R).",
-            "pt_br": f"TP4 atingido em mais {p_s} por cento, {px_str}. Detectado na resistência diária e pivô Fibonacci 2.618 ({rr_s}R).",
+            "en": f"Resistance R4 arrived at plus {p_s} percent, {px_str}. Detected at this {rr_s}R daily chart supply ceiling and Fibonacci 2.618 pivot.",
+            "ko": f"차트 확장 4차 저항 R4 도달, 감지 후 플러스 {p_s}퍼센트, {px_str}입니다. {rr_s}배 거리의 일봉 중기 매물대 상단과 피보나치 2.618 전환선으로 감지되었습니다.",
+            "ja": f"スケール拡大でR4レジスタンス到達、プラス{p_s}パーセント、{px_str}。{rr_s}倍距離の日足中期サプライ帯・フィボナッチ2.618節目として検出されました。",
+            "de": f"Zoom-Out auf Widerstand R4 bei plus {p_s} Prozent und {px_str}: erkannt am {rr_s}R Tages-Fibonacci-2.618-Pivot.",
+            "zh_tw": f"放大格局抵達 R4 阻力，偵測後距離正 {p_s}%、價位 {px_str}，偵測為日線級別中期壓力區與費波納奇 2.618 轉折位。",
+            "es": f"Resistencia R4 alcanzada en más {p_s} por ciento, {px_str}. Detectado en el techo diario y pivote Fibonacci 2.618 ({rr_s}R).",
+            "ar": f"تم الوصول إلى المقاومة الرابعة R4 بنسبة موجب {p_s} بالمئة عند {px_str}، وقد رُصد عند مقاومة الإطار اليومي ومحور فيبوناتشي 2.618.",
+            "fr": f"Résistance R4 atteinte à plus {p_s} pour cent, {px_str}. Détecté sur la zone journalière et pivot Fibonacci 2.618 ({rr_s}R).",
+            "ru": f"Сопротивление R4 достигнуто на плюс {p_s} процента, {px_str}: выявлен на дневной зоне предложения и уровне 2.618 ({rr_s}R).",
+            "pt_br": f"Resistência R4 atingida em mais {p_s} por cento, {px_str}. Detectado na resistência diária e pivô Fibonacci 2.618 ({rr_s}R).",
         }
     else:
         exp_en = f"Weekly breakout band & Fib 3.618 ({px_str}, {rr_s}R max extension)"
         exp_ko = f"주봉(1W) 대시세 유동성 밴드 · Fib 3.618 ({px_str}) · {rr_s}R 최대 거리"
         tts = {
-            "en": f"Maximum reference TP5 reached at plus {p_s} percent, {px_str}. Detected along the {rr_s}R weekly Fibonacci 3.618 macro extension band.",
-            "ko": f"최종 5차 확장 TP5 도달, 감지 후 최대 거리 플러스 {p_s}퍼센트, {px_str}입니다. {rr_s}배 거리의 주봉 대시세 유동성 확장 구간으로 감지되었습니다.",
-            "ja": f"最終第5目標TP5到達、最大距離プラス{p_s}パーセント、{px_str}。{rr_s}倍距離の週足フィボナッチ3.618大相場拡張帯として検出されました。",
-            "de": f"Maximalziel TP5 bei plus {p_s} Prozent und {px_str} erreicht: erkannt als {rr_s}R Wochen-Ausbruchszone.",
-            "zh_tw": f"抵達終極延伸目標 TP5，偵測後最大距離正 {p_s}%、目標 {px_str}，偵測為週線級別 {rr_s} 倍完整擴展阻力帶。",
-            "es": f"Objetivo máximo TP5 alcanzado en más {p_s} por ciento, {px_str}. Detectado como extensión semanal completa de {rr_s}R.",
-            "ar": f"تم بلوغ الهدف الأقصى TP5 بنسبة موجب {p_s} بالمئة عند {px_str}، وقد رُصد كامتداد أسبوعي كامل بعائد {rr_s}R.",
-            "fr": f"Objectif maximal TP5 atteint à plus {p_s} pour cent, {px_str}. Détecté comme extension hebdomadaire complète ({rr_s}R).",
-            "ru": f"Максимальная цель TP5 достигнута на плюс {p_s} процента, {px_str}: определена как недельная зона расширения {rr_s}R.",
-            "pt_br": f"Alvo máximo TP5 atingido em mais {p_s} por cento, {px_str}. Detectado como extensão semanal completa de {rr_s}R.",
+            "en": f"Extended resistance R5 reached at plus {p_s} percent, {px_str}. Detected along the {rr_s}R weekly Fibonacci 3.618 macro extension band.",
+            "ko": f"최종 5차 확장 저항 R5 도달, 감지 후 최대 거리 플러스 {p_s}퍼센트, {px_str}입니다. {rr_s}배 거리의 주봉 대시세 유동성 확장 구간으로 감지되었습니다.",
+            "ja": f"最終第5レジスタンスR5到達、最大距離プラス{p_s}パーセント、{px_str}。{rr_s}倍距離の週足フィボナッチ3.618大相場拡張帯として検出されました。",
+            "de": f"Erweiterter Widerstand R5 bei plus {p_s} Prozent und {px_str} erreicht: erkannt als {rr_s}R Wochen-Ausbruchszone.",
+            "zh_tw": f"抵達終極延伸阻力 R5，偵測後最大距離正 {p_s}%、價位 {px_str}，偵測為週線級別 {rr_s} 倍完整擴展阻力帶。",
+            "es": f"Resistencia extendida R5 alcanzada en más {p_s} por ciento, {px_str}. Detectado como extensión semanal completa de {rr_s}R.",
+            "ar": f"تم بلوغ المقاومة الممتدة R5 بنسبة موجب {p_s} بالمئة عند {px_str}، وقد رُصد كامتداد أسبوعي كامل بعائد {rr_s}R.",
+            "fr": f"Résistance étendue R5 atteinte à plus {p_s} pour cent, {px_str}. Détecté comme extension hebdomadaire complète ({rr_s}R).",
+            "ru": f"Расширенное сопротивление R5 достигнуто на плюс {p_s} процента, {px_str}: определена как недельная зона расширения {rr_s}R.",
+            "pt_br": f"Resistência estendida R5 atingida em mais {p_s} por cento, {px_str}. Detectado como extensão semanal completa de {rr_s}R.",
         }
 
-    for k_lang, val_txt in tts.items():
-        assert_zero_tip_text(val_txt)
+    for k_lang, val_txt in list(tts.items()):
+        clean_v = sanitize_resistance_copy(val_txt)
+        assert_zero_tip_text(clean_v)
+        tts[k_lang] = clean_v
     if contains_simplified_cn(tts["zh_tw"]):
         raise ValueError(f"Simplified Chinese detected in TP{tier} zh_tw TTS copy")
 
@@ -721,13 +736,13 @@ def build_signal_v2_segment_items(base, hz_en, hz_ko, sector, mc_str, vol_str, e
     ]
 
     for idx_t, lv in enumerate((tp1, tp2, tp3, tp4, tp5), start=1):
-        sub_prefix = f"TP{idx_t} Arrived · +{lv['pct']:.1f}% Max Distance ({lv['price_str']})" if idx_t == 5 else f"TP{idx_t} Arrived · +{lv['pct']:.1f}% Distance ({lv['price_str']})"
-        ko_tag = "차트 확장 4차 저항" if idx_t == 4 else ("5차 확장" if idx_t == 5 else f"{idx_t}차 저항")
+        sub_prefix = f"R{idx_t} Resistance · +{lv['pct']:.1f}% Max Distance ({lv['price_str']})" if idx_t == 5 else f"R{idx_t} Resistance · +{lv['pct']:.1f}% Distance ({lv['price_str']})"
+        ko_tag = "차트 확장 4차 저항" if idx_t == 4 else ("5차 확장 저항" if idx_t == 5 else f"{idx_t}차 저항")
         tp_item = {
             "key": f"tp{idx_t}",
             "tier": idx_t,
             "sub_en": f"{sub_prefix} · {lv['explanation_en']}",
-            "sub_ko_jp": f"{ko_tag} TP{idx_t} 도달 +{lv['pct']:.1f}% ({lv['price_str']}) · {lv['explanation_ko']}",
+            "sub_ko_jp": f"{ko_tag} R{idx_t} 도달 +{lv['pct']:.1f}% ({lv['price_str']}) · {lv['explanation_ko']}",
             "ko_meaning": f"[{ko_tag} 도달] +{lv['pct']:.1f}% ({lv['price_str']}) · {lv['explanation_ko']}",
         }
         for k_lang in ALL_KNOWN_LOCALE_KEYS:
@@ -737,9 +752,9 @@ def build_signal_v2_segment_items(base, hz_en, hz_ko, sector, mc_str, vol_str, e
     items.extend([
         {
             "key": "summary",
-            "sub_en": f"TP1-TP5 Scanner Result Outputs · {entry_str} -> {tp5['price_str']} (+{tp5['pct']:.1f}%)",
-            "sub_ko_jp": f"감지 후 TP1~TP5 도달 스캐너 결과값 · {entry_str} -> {tp5['price_str']} (+{tp5['pct']:.1f}%)",
-            "ko_meaning": f"[스캐너 결과값] 감지 후 TP1~TP5 도달 스캐너 결과값 ({entry_str} -> {tp5['price_str']}, +{tp5['pct']:.1f}%)",
+            "sub_en": f"R1–R5 Resistance Map · {entry_str} -> {tp5['price_str']} (+{tp5['pct']:.1f}%)",
+            "sub_ko_jp": f"감지 후 R1~R5 저항선 지도 · {entry_str} -> {tp5['price_str']} (+{tp5['pct']:.1f}%)",
+            "ko_meaning": f"[저항선 지도] 감지 후 R1~R5 저항선 결과값 ({entry_str} -> {tp5['price_str']}, +{tp5['pct']:.1f}%)",
             "tts_en": f"Here are the scanner output levels for {base}, reaching up to plus {tp5['pct']:.1f} percent after detection.",
             "tts_ko": f"{base} 종목의 감지 후 플러스 {tp5['pct']:.1f}퍼센트까지 스캐너 결과값 데이터 입니다.",
             "tts_ja": f"{base}の検出後プラス{tp5['pct']:.1f}パーセントまでのスキャナー結果データです。",
@@ -1122,12 +1137,12 @@ def build_v2_telegram_pack_bundle(res_list, duration_sec=208.0, chapters=None, d
 #    - 썸네일은 A2/사용자 확정: 3종 모두 영문 1장 통일 + AI 황소봇(heart 표정)
 # =============================================================================
 def get_signal_thumbnail_copy(lang_key="en", tp5_pct=0.0):
-    """포착영상 썸네일 영문 통일 카피 (티커 + TP5% + 하트 황소봇 + 블리쉬 코인 스캐너 문구)."""
+    """포착영상 썸네일 영문 통일 카피 (티커 + R5 저항 + 하트 황소봇 + 블리쉬 코인 스캐너 문구)."""
     tp5_pct_f = to_float(tp5_pct, 0.0)
     has_pct = tp5_pct_f > 0
     return {
         "kicker": "BULLISH COIN SCANNER",
-        "tp_line": f"MAX RESULT TP5 +{tp5_pct_f:.0f}%" if has_pct else "TP1-TP5 SCANNER RESULT MAP",
+        "tp_line": f"R5 RESISTANCE +{tp5_pct_f:.0f}%" if has_pct else "R1–R5 RESISTANCE MAP",
         "mystery": "Detection Conditions Revealed Next Video!",
         "ko_note": "블리쉬 코인 스캐너 (감지 조건 추후 결과 영상 공개)",
         "bull_mood": "heart",
@@ -1477,7 +1492,8 @@ def build_signal_youtube_meta_dict(recipe_doc, langs=SIGNAL_YOUTUBE_ACTIVE_LANGS
     for lang_key in langs:
         norm_k = yt_bcp47_to_internal_key(lang_key)
         blk = dict(all_meta.get(norm_k) or all_meta.get(lang_key) or all_meta["en"])
-        blk["title"] = clamp_upload_title(blk["title"], UPLOAD_TITLE_MAX_LEN)
+        blk["title"] = clamp_upload_title(sanitize_resistance_copy(blk["title"]), UPLOAD_TITLE_MAX_LEN)
+        blk["description"] = sanitize_resistance_copy(blk["description"])
         assert_zero_tip_text(blk["title"])
         assert_zero_tip_text(blk["description"])
         if norm_k == "zh_tw" and contains_simplified_cn(blk["title"] + blk["description"]):
@@ -2424,7 +2440,7 @@ def build_capture_pack_youtube_meta_dict(pack_items, pack_chapters, langs=None, 
         eh = _fmt_price_local(to_float(it.get("entry_high"), to_float(it.get("price"), 0.0)))
         tps = list(it.get("display_tps") or [])
         tp5_pct = to_float(tps[4].get("pct"), 0.0) if len(tps) >= 5 else 0.0
-        tp5_s = f" | TP5 +{tp5_pct:.1f}%" if tp5_pct > 0 else ""
+        tp5_s = f" | R5 +{tp5_pct:.1f}%" if tp5_pct > 0 else ""
         summary_lines.append(f"- ${b} ({sym}): {el} ~ {eh} USDT{tp5_s}")
     summary_block = "\n".join(summary_lines)
     win_tag = f" [{window_label}]" if window_label else ""
@@ -2577,9 +2593,9 @@ def build_capture_pack_youtube_meta_dict(pack_items, pack_chapters, langs=None, 
         if is_blocked_yt_locale(ikey):
             continue
         t_sfx, hdr, cta, ch_hdr, htags, disc, tags = locale_copy.get(ikey) or locale_copy["en"]
-        t_tpl = _format_capture_pack_title(bases, t_sfx, max_len=UPLOAD_TITLE_MAX_LEN)
+        t_tpl = sanitize_resistance_copy(_format_capture_pack_title(bases, t_sfx, max_len=UPLOAD_TITLE_MAX_LEN))
         ch_blk = f"{ch_hdr}:\n{ch_lines}\n\n" if ch_lines else ""
-        desc = f"{hdr}\n\n{summary_block}\n\n{cta}\n\n{ch_blk}{YOUTUBE_SOCIAL_LINKS_EN}\n\n{htags}\n\n{disc}"
+        desc = sanitize_resistance_copy(f"{hdr}\n\n{summary_block}\n\n{cta}\n\n{ch_blk}{YOUTUBE_SOCIAL_LINKS_EN}\n\n{htags}\n\n{disc}")
         assert_zero_tip_text(t_tpl)
         assert_zero_tip_text(desc)
         selected[raw_l] = {
