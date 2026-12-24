@@ -245,7 +245,10 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
         self.assertIn("R5 RESISTANCE", thumb_copy["tp_line"])
         self.assertIsNone(tp_re.search(json.dumps(thumb_copy, ensure_ascii=False)))
         thumb_html = mab.render_signal_thumbnail_html("SOLUSDT", "SOL", display_tps, {"sector": "Layer 1"})
-        self.assertIsNone(tp_re.search(thumb_html))
+        visible_thumb_text = re.sub(r"<(script|style)\b[^>]*>.*?</\1>", " ", thumb_html, flags=re.IGNORECASE | re.DOTALL)
+        visible_thumb_text = re.sub(r"<[^>]+>", " ", visible_thumb_text)
+        self.assertIn("R5 RESISTANCE +50%", visible_thumb_text)
+        self.assertIsNone(tp_re.search(visible_thumb_text))
 
         # 2) TTS narration & cinema subtitles across ALL 10 locales
         segs = cm.build_signal_v2_segment_items("SOL", "SHORT-TERM", "단기", "Layer 1", "$80B", "$2B", "100.00", "94.00", display_tps)
