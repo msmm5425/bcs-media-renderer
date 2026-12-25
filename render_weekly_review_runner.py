@@ -74,7 +74,7 @@ body{{margin:0;width:1920px;height:1080px;background:#0b0f17;color:#e6edf7;font-
 .sym{{font-size:36px;font-weight:800;}} .val{{font-size:30px;color:#cbd5e1;margin-top:8px;}}
 .foot{{text-align:center;color:#8a9bb5;font-size:24px;padding-top:20px;}}
 </style></head><body>
-<div class="hdr"><div class="title">Weekly Technical Review — Top 2 + SL 2</div><div class="date">{html.escape(date_str)}</div></div>
+<div class="hdr"><div class="title">BCS Bull Engine · Weekly Technical Review — Top 2 + SL 2</div><div class="date">{html.escape(date_str)} · @bcs_scn</div></div>
 <div class="metrics">
   <div class="mbox"><div class="mlbl">7D Peak Move Avg (%)</div><div class="mval g">{html.escape(peak_disp)}</div></div>
   <div class="mbox"><div class="mlbl">Avg SL (%)</div><div class="mval r">{html.escape(sl_disp)}</div></div>
@@ -83,7 +83,7 @@ body{{margin:0;width:1920px;height:1080px;background:#0b0f17;color:#e6edf7;font-
   <div class="col"><h2>Top 2 Peak Moves</h2>{top_cards}</div>
   <div class="col"><h2>2 Invalidation Reviews (SL)</h2>{sl_cards}</div>
 </div>
-<div class="foot">Automated 7-day technical scanner log across Binance &amp; Bybit Exclusive. Objective metrics only — Not financial advice.</div>
+<div class="foot">@bcs_scn · Automated 7-day technical scanner log across Binance &amp; Bybit Exclusive. Objective metrics only — Not financial advice.</div>
 </body></html>"""
     assert_no_forbidden_weekly_metrics(html_doc)
     return html_doc

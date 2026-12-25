@@ -75,7 +75,40 @@ def _candles_json_to_df(rows: List[List[float]]) -> pd.DataFrame:
     for col in ("open", "high", "low", "close", "volume"):
         df[col] = df[col].astype(float)
     df["timestamp"] = df["timestamp"].astype("int64")
-    return df.sort_values("timestamp", ascending=True).reset_index(drop=True)
+    return df.sort_values("timestamp", ascending=True).drop_duplicates(subset=["timestamp"], keep="last").reset_index(drop=True)
+
+
+def _slice_df_to_detection(df: pd.DataFrame, detected_at_sec: int, min_rows: int = 16) -> pd.DataFrame:
+    """Clip bundled OHLCV candles to `timestamp <= detected_at * 1000` so post-detection candles never skew the chart."""
+    if df is None or df.empty or int(detected_at_sec or 0) <= 0:
+        return df if df is not None else pd.DataFrame()
+    det_ms = int(detected_at_sec) * 1000
+    sub = df[df["timestamp"] <= det_ms].copy().reset_index(drop=True)
+    if len(sub) >= int(min_rows):
+        return sub
+    return df.copy().reset_index(drop=True)
+
+
+def _resample_ohlcv_df(df: pd.DataFrame, bucket_ms: int) -> pd.DataFrame:
+    """Resample real lower-timeframe OHLCV into higher-timeframe candles (e.g., 1H/15m -> 4H) so synthetic fallback is avoided."""
+    if df is None or df.empty or int(bucket_ms) <= 0:
+        return pd.DataFrame(columns=["timestamp", "open", "high", "low", "close", "volume"])
+    work = df.sort_values("timestamp", ascending=True).copy()
+    work["_b"] = (work["timestamp"].astype("int64") // int(bucket_ms)) * int(bucket_ms)
+    agg = (
+        work.groupby("_b", sort=True)
+        .agg(
+            timestamp=("_b", "first"),
+            open=("open", "first"),
+            high=("high", "max"),
+            low=("low", "min"),
+            close=("close", "last"),
+            volume=("volume", "sum"),
+        )
+        .reset_index(drop=True)
+    )
+    agg["timestamp"] = agg["timestamp"].astype("int64")
+    return agg
 
 
 def normalize_clip_stream_uniform(in_mp4: str, out_mp4: str) -> Tuple[bool, str]:
@@ -373,12 +406,29 @@ def render_batch_from_payload(payload_path: str) -> Dict[str, Any]:
     os.makedirs(TMP_CHARTS_DIR, exist_ok=True)
 
     # Block ANY live exchange API calls during GitHub Actions rendering by serving ONLY bundled candles
+    # anchored at each signal's exact detected_at timestamp (including REAL 4H candles — zero synthetic distortion!).
     candle_store: Dict[Tuple[str, str], pd.DataFrame] = {}
     for it in items:
         sym = str(it.get("symbol") or "").upper()
-        candle_store[(sym, "15")] = _candles_json_to_df(it.get("candles_15m") or [])
-        candle_store[(sym, "60")] = _candles_json_to_df(it.get("candles_1h") or [])
-        candle_store[(sym, "D")] = _candles_json_to_df(it.get("candles_1d") or [])
+        det_ts = int(to_float(it.get("detected_at"), 0))
+        df_15m = _slice_df_to_detection(_candles_json_to_df(it.get("candles_15m") or []), det_ts, min_rows=20)
+        df_1h = _slice_df_to_detection(_candles_json_to_df(it.get("candles_1h") or []), det_ts, min_rows=12)
+        df_4h = _slice_df_to_detection(_candles_json_to_df(it.get("candles_4h") or []), det_ts, min_rows=8)
+        if df_4h.empty or len(df_4h) < 8:
+            src_for_4h = df_1h if len(df_1h) >= 16 else df_15m
+            res_4h = _resample_ohlcv_df(src_for_4h, 4 * 3600 * 1000)
+            if len(res_4h) > len(df_4h):
+                df_4h = res_4h
+        df_1d = _slice_df_to_detection(_candles_json_to_df(it.get("candles_1d") or []), det_ts, min_rows=8)
+        if df_1d.empty or len(df_1d) < 8:
+            src_for_1d = df_4h if len(df_4h) >= 12 else df_1h
+            res_1d = _resample_ohlcv_df(src_for_1d, 24 * 3600 * 1000)
+            if len(res_1d) > len(df_1d):
+                df_1d = res_1d
+        candle_store[(sym, "15")] = df_15m
+        candle_store[(sym, "60")] = df_1h
+        candle_store[(sym, "240")] = df_4h
+        candle_store[(sym, "D")] = df_1d
 
     def _bundled_klines(symbol, interval="15", limit=200, **_kw):
         sym = str(symbol or "").upper()
@@ -420,8 +470,9 @@ def render_batch_from_payload(payload_path: str) -> Dict[str, Any]:
             "tps": list(it.get("tps") or []),
             "tp_pcts": list(it.get("tp_pcts") or []),
             "is_long_term": False,
-            "track_type": str(it.get("track_id") or "TRACK_A"),
+            "track_type": str(it.get("track_id") or "ENGINE"),
             "created_at": int(to_float(it.get("detected_at"), 0)),
+            "preserve_ref_price": True,
         }
         v2_out = generate_signal_chart_video_bytes_v2(
             res_dict,

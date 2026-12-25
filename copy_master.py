@@ -20,8 +20,8 @@ from config import FIXED_SL_PCT, LONGTERM_SL_PCT, to_float
 from video_assets_3d import BRAND_FULL, BRAND_NAME, WATERMARK_HANDLE
 
 UPLOAD_TITLE_MAX_LEN = 100
-X_PROFILE_URL = "https://x.com/BCS_scanner"
-YOUTUBE_CHANNEL_URL = "https://www.youtube.com/@BCS_scanner"
+X_PROFILE_URL = "https://x.com/bcs_scn"
+YOUTUBE_CHANNEL_URL = "https://www.youtube.com/@bcs_scn"
 FREE_TELEGRAM_URL = (
     os.getenv("FREE_CHANNEL_URL", "").strip()
     or "https://t.me/bcs_scn_247"

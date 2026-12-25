@@ -1335,9 +1335,11 @@ def generate_signal_chart_video_bytes_v2(
     if df is None or df.empty or len(df) < 20:
         return None
 
-    live_price = to_float(df["close"].iloc[-1], orig_price)
-    if live_price <= 0:
+    last_df_close = to_float(df["close"].iloc[-1], orig_price)
+    if bool(res.get("preserve_ref_price")) and orig_price > 0:
         live_price = orig_price
+    else:
+        live_price = last_df_close if last_df_close > 0 else orig_price
     res_eff = dict(res, price=live_price, base_coin=base, symbol=symbol)
     if to_float(res_eff.get("turnover_m"), 0.0) <= 0 and to_float(coin_meta.get("volume_24h_m"), 0.0) > 0:
         res_eff["turnover_m"] = to_float(coin_meta.get("volume_24h_m"))
@@ -1401,9 +1403,29 @@ def generate_signal_chart_video_bytes_v2(
         narration_spec["total_sec"] = total_sec
         assert total_sec >= 100.0
 
+        def _resample_real_macro(df_src, step_ms_val):
+            if df_src is None or getattr(df_src, "empty", True) or "timestamp" not in df_src.columns:
+                return None
+            work = df_src.sort_values("timestamp", ascending=True).copy()
+            work["_b"] = (work["timestamp"].astype("int64") // int(step_ms_val)) * int(step_ms_val)
+            agg = (
+                work.groupby("_b", sort=True)
+                .agg(
+                    timestamp=("_b", "first"),
+                    open=("open", "first"),
+                    high=("high", "max"),
+                    low=("low", "min"),
+                    close=("close", "last"),
+                    volume=("volume", "sum"),
+                )
+                .reset_index(drop=True)
+            )
+            agg["timestamp"] = agg["timestamp"].astype("int64")
+            return agg if len(agg) >= 6 else None
+
         def _ensure_macro_df(df_cand, tf_key, step_ms_val, n_bars_target, anchor_px):
-            """상위 타임프레임(4H/1D) 실데이터 우선, 부재 시 합리적 매크로 문맥 캔들로 보강."""
-            if df_cand is not None and not getattr(df_cand, "empty", True) and len(df_cand) >= 16:
+            """상위 타임프레임(4H/1D) 실데이터 최우선 -> 1H/15m 실데이터 리샘플 -> 최후 수단 폴백."""
+            if df_cand is not None and not getattr(df_cand, "empty", True) and len(df_cand) >= 8:
                 d = df_cand.copy().sort_values("timestamp", ascending=True).reset_index(drop=True)
                 if len(d) > n_bars_target:
                     d = d.iloc[-n_bars_target:].reset_index(drop=True)
@@ -1411,7 +1433,17 @@ def generate_signal_chart_video_bytes_v2(
                 d["ma9"] = d["close"].rolling(9, min_periods=1).mean()
                 d["ma20"] = d["close"].rolling(20, min_periods=1).mean()
                 return d
-            # 15m 캔들 리샘플 + 앞부분 매크로 히스토리 생성 (오프라인 테스트·신규상장 안전 폴백)
+            # 실데이터 리샘플 우선 (인위적 np.sin 캔들 왜곡 방지!)
+            for src_df in (df_1h, df):
+                res_d = _resample_real_macro(src_df, step_ms_val)
+                if res_d is not None and len(res_d) >= 6:
+                    if len(res_d) > n_bars_target:
+                        res_d = res_d.iloc[-n_bars_target:].reset_index(drop=True)
+                    res_d["ma5"] = res_d["close"].rolling(5, min_periods=1).mean()
+                    res_d["ma9"] = res_d["close"].rolling(9, min_periods=1).mean()
+                    res_d["ma20"] = res_d["close"].rolling(20, min_periods=1).mean()
+                    return res_d
+            # 오프라인 더미 테스트 전용 최후 안전 폴백
             last_ts = int(to_float(df["timestamp"].iloc[-1], ts_tag * 1000))
             base_rows = []
             start_px = live_price * (0.76 if tf_key == "1d" else 0.86)

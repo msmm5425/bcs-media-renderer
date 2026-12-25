@@ -11,12 +11,12 @@ import numpy as np
 from config import to_float
 
 # =============================================================================
-# 브랜드 및 영상 공통 규격 상수 (B.C.S / @BCS_scanner)
+# 브랜드 및 영상 공통 규격 상수 (B.C.S / @bcs_scn)
 # 세로 비율 최적화: 상단(84) + 차트/AI엔진(820) + 하단 황소/자막(344) + 푸터(32) = 1280px
 # =============================================================================
 BRAND_NAME = "B.C.S"
 BRAND_FULL = "Bullish Coin Scanner"
-WATERMARK_HANDLE = "@BCS_scanner"
+WATERMARK_HANDLE = "@bcs_scn"
 
 JP_TTS_VOICE = "ja-JP-NanamiNeural"
 JP_TTS_RATE = "+10%"

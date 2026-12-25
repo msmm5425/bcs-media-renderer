@@ -279,6 +279,138 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
         self.assertEqual(ytu.sanitize_youtube_title("SOL TP1-TP5 Take Profit Alert"), "SOL R1–R5 resistance level Alert")
         self.assertIsNone(tp_re.search(rbvr.relabel_non_advisory_copy("TP1-TP5 (TP) TP3 Take Profit")))
 
+    def test_bcs_scn_handle_detection_candle_slicing_and_4h_resampling(self):
+        """Official handle is @bcs_scn everywhere; detection-time slicing + real 4H candles/resampling + preserve_ref_price."""
+        import copy_master as cm
+        import video_assets_3d as va3
+
+        self.assertEqual(va3.WATERMARK_HANDLE, "@bcs_scn")
+        self.assertEqual(cm.X_PROFILE_URL, "https://x.com/bcs_scn")
+        self.assertEqual(cm.YOUTUBE_CHANNEL_URL, "https://www.youtube.com/@bcs_scn")
+        self.assertIn("https://t.me/bcs_scn_247", cm.YOUTUBE_SOCIAL_LINKS_EN)
+
+        # Weekly overlay HTML contains @bcs_scn and zero TP
+        w_html = rwrr.build_weekly_overlay_html({
+            "date_str": "2026-12-27",
+            "metrics": {"peak_move_avg_7d_display": "+16.4%", "avg_sl_display": "-6.0%"},
+            "top2": [{"symbol": "SOLUSDT", "peak_pct_7d": 24.5}],
+            "sl2": [{"symbol": "ARBUSDT", "ref_price": 1.0, "sl_price": 0.94, "status": "SL_HIT"}],
+        })
+        self.assertIn("@bcs_scn", w_html)
+
+        # Slicing clips post-detection candles and resamples real 1H candles into real 4H candles
+        det_ts = 1_800_000_000
+        rows_1h = [
+            [(det_ts - (40 - i) * 3600) * 1000, 100.0 + i, 102.0 + i, 99.0 + i, 101.0 + i, 500.0]
+            for i in range(48)  # 40 before detection + 8 after detection
+        ]
+        df_1h = rbvr._candles_json_to_df(rows_1h)
+        clipped = rbvr._slice_df_to_detection(df_1h, det_ts, min_rows=12)
+        self.assertEqual(len(clipped), 41)
+        self.assertLessEqual(int(clipped["timestamp"].max()), det_ts * 1000)
+
+        res_4h = rbvr._resample_ohlcv_df(clipped, 4 * 3600 * 1000)
+        self.assertGreaterEqual(len(res_4h), 10)
+        self.assertAlmostEqual(float(res_4h["high"].max()), float(clipped["high"].max()))
+        self.assertAlmostEqual(float(res_4h["low"].min()), float(clipped["low"].min()))
+
+    def test_top4_profit_replay_renderer_zero_tp_bcs_scn_and_operator_delivery(self):
+        """TOP 4 Profit Replay HTML, X post, YouTube meta & Operator DM carry @bcs_scn and ZERO TP/Win Rate/Track leaks."""
+        import re
+        import render_top4_profit_runner as rt4
+
+        tp_re = re.compile(r"\bTP\s*[1-5]?\b|take[\s-]*profit|\bwin[\s-]*rate\b|\btrack\s*[a-h]\b", re.IGNORECASE)
+        det_ts = 1_800_000_000
+        sample_candles = [
+            [(det_ts + i * 900) * 1000, 10.0 + i * 0.1, 10.2 + i * 0.12, 9.9 + i * 0.08, 10.1 + i * 0.1, 1000.0]
+            for i in range(24)
+        ]
+        payload = {
+            "mode": "top4_profit",
+            "pack_id": "TOP4_20261225T120000Z",
+            "date_str": "2026-12-25",
+            "items": [
+                {
+                    "signal_id": f"S{i}",
+                    "symbol": f"WIN{i}USDT",
+                    "exchange": "BINANCE" if i % 2 else "BYBIT_EXCLUSIVE",
+                    "sector": "AI",
+                    "channel_type": "SHORT_TERM",
+                    "track_id": "ENGINE",
+                    "direction": "LONG",
+                    "ref_price": 10.0,
+                    "sl_price": 9.4,
+                    "peak_price_7d": 10.0 * (1.0 + (35 - i * 5) / 100.0),
+                    "peak_pct_7d": float(35 - i * 5),
+                    "close_price": 10.0 * (1.0 + (22 - i * 4) / 100.0),
+                    "close_move_pct": float(22 - i * 4),
+                    "highest_level_reached": 3,
+                    "levels": [
+                        {"label": "R1", "price": 10.8, "pct": 8.0},
+                        {"label": "R2", "price": 11.6, "pct": 16.0},
+                        {"label": "R3", "price": 12.5, "pct": 25.0},
+                    ],
+                    "detected_at": det_ts,
+                    "closed_at": det_ts + 21600,
+                    "candles_15m": sample_candles,
+                    "candles_1h": [],
+                }
+                for i in range(1, 5)
+            ],
+        }
+
+        cover_html = rt4.build_top4_cover_html(payload)
+        slide_html = rt4.build_top4_coin_slide_html(payload["items"][0], 1, 4, "2026-12-25")
+        x_post = rt4.build_top4_x_main_post(payload)
+        yt_meta = rt4.build_top4_youtube_meta(payload)
+
+        for blob in (cover_html, slide_html, x_post, yt_meta["en"]["title"], yt_meta["en"]["description"]):
+            self.assertIsNone(tp_re.search(blob), f"Forbidden term leaked in TOP4 output: {blob[:120]}")
+        self.assertIn("@bcs_scn", cover_html)
+        self.assertIn("@bcs_scn", slide_html)
+        self.assertIn("@bcs_scn", x_post)
+        self.assertNotIn("http", x_post.lower())
+        self.assertIn("https://t.me/bcs_scn_247", yt_meta["en"]["description"])
+        self.assertIn("<svg", slide_html)
+
+        with tempfile.TemporaryDirectory() as td:
+            pp = os.path.join(td, "top4.json")
+            Path(pp).write_text(json.dumps(payload), encoding="utf-8")
+
+            def _fake_render(pl, mp4_p, th_p):
+                Path(mp4_p).parent.mkdir(parents=True, exist_ok=True)
+                Path(th_p).parent.mkdir(parents=True, exist_ok=True)
+                Path(mp4_p).write_bytes(b"\x00" * 4096)
+                Path(th_p).write_bytes(b"\x89PNG" + b"\x00" * 64)
+                return mp4_p, th_p
+
+            with (
+                mock.patch.object(rt4, "TMP_VIDEOS_DIR", os.path.join(td, "tv")),
+                mock.patch.object(rt4, "TMP_CHARTS_DIR", os.path.join(td, "tc")),
+                mock.patch.object(rt4, "render_top4_profit_video", side_effect=_fake_render),
+                mock.patch.object(rt4, "_tg_send_photo", return_value=True) as m_photo,
+                mock.patch.object(rt4, "_tg_send_video", return_value=True) as m_video,
+                mock.patch.dict(
+                    os.environ,
+                    {
+                        "TELEGRAM_BOT_TOKEN": "pay_tok",
+                        "ADMIN_TELEGRAM_ID": "111222",
+                        "OPERATOR_BOT_TOKEN": "op_tok",
+                        "OPERATOR_CHAT_ID": "8063699859",
+                        "YT_AUTO_UPLOAD_ENABLED": "false",
+                    },
+                    clear=False,
+                ),
+            ):
+                res = rt4.run_top4_render_and_deliver(pp)
+
+            self.assertTrue(res["ok"])
+            self.assertTrue(res["operator_video_sent"])
+            self.assertEqual(m_photo.call_count, 1)
+            self.assertEqual(m_video.call_count, 1)
+            self.assertEqual(m_video.call_args.args[0], "op_tok")
+            self.assertEqual(m_video.call_args.args[1], "8063699859")
+
 
 if __name__ == "__main__":
     unittest.main()
