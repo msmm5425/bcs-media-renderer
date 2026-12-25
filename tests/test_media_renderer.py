@@ -319,7 +319,7 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
         import re
         import render_top4_profit_runner as rt4
 
-        tp_re = re.compile(r"\bTP\s*[1-5]?\b|take[\s-]*profit|\bwin[\s-]*rate\b|\btrack\s*[a-h]\b", re.IGNORECASE)
+        tp_re = re.compile(r"\bTP\s*[1-5]?\b|take[\s-]*profit|\bwin[\s-]*rate\b|\btrack\s*[a-h]\b|\btrailing\b|close\s*ref|close:", re.IGNORECASE)
         det_ts = 1_800_000_000
         sample_candles = [
             [(det_ts + i * 900) * 1000, 10.0 + i * 0.1, 10.2 + i * 0.12, 9.9 + i * 0.08, 10.1 + i * 0.1, 1000.0]

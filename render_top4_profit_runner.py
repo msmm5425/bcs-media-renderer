@@ -49,7 +49,7 @@ TMP_VIDEOS_DIR = "tmp_videos"
 TMP_CHARTS_DIR = "tmp_charts"
 
 FORBIDDEN_TOP4_RE = re.compile(
-    r"\bTP\s*[1-5]?\b|take[\s-]*profit|\bwin[\s-]*rate\b|\btrack\s*[a-h]\b|\btrack_[a-h]\b",
+    r"\bTP\s*[1-5]?\b|take[\s-]*profit|\bwin[\s-]*rate\b|\btrack\s*[a-h]\b|\btrack_[a-h]\b|\btrailing\b|close\s*ref",
     re.IGNORECASE,
 )
 
@@ -92,7 +92,7 @@ def _build_replay_chart_svg(item: Dict[str, Any]) -> str:
             f'<svg viewBox="0 0 {W} {H}" width="{W}" height="{H}" xmlns="http://www.w3.org/2000/svg">'
             f'<rect width="{W}" height="{H}" rx="16" fill="#060d1b" stroke="#1b2c4a" stroke-width="2"/>'
             f'<text x="{W//2}" y="{H//2}" text-anchor="middle" fill="#7c93b5" font-size="26" font-family="monospace">'
-            f'Ref {html.escape(fmt_price(ref_p))} → Peak {html.escape(fmt_price(peak_p))} → Close {html.escape(fmt_price(close_p))}'
+            f'Ref {html.escape(fmt_price(ref_p))} → Peak {html.escape(fmt_price(peak_p))}'
             f'</text></svg>'
         )
 
@@ -209,15 +209,14 @@ def build_top4_cover_html(payload: Dict[str, Any]) -> str:
         exch = "Bybit Excl" if str(it.get("exchange") or "").upper() == "BYBIT_EXCLUSIVE" else "Binance"
         ch = "SWING" if str(it.get("channel_type") or "").upper() == "SWING" else "SHORT-TERM"
         peak_pct = to_float(it.get("peak_pct_7d"), 0.0)
-        close_pct = to_float(it.get("close_move_pct"), 0.0)
         hi_lv = int(to_float(it.get("highest_level_reached"), 0))
-        zone_txt = f"R{hi_lv} Cleared" if hi_lv > 0 else "Structure Move"
+        zone_txt = f"R{hi_lv} Resistance Cleared" if hi_lv > 0 else "Strategy Closed"
         cards_html.append(
             f'<div class="card">'
             f'  <div class="rank">#{rank} · {html.escape(ch)} · {html.escape(exch)}</div>'
             f'  <div class="sym">${html.escape(sym)}</div>'
             f'  <div class="peak">+{peak_pct:.1f}% <span class="lbl">PEAK MOVE</span></div>'
-            f'  <div class="meta">Close: {html.escape(_fmt_signed(close_pct))} &nbsp;·&nbsp; {html.escape(zone_txt)}</div>'
+            f'  <div class="meta">{html.escape(zone_txt)}</div>'
             f'  <div class="px">Ref {html.escape(fmt_price(it.get("ref_price")))} → Peak {html.escape(fmt_price(it.get("peak_price_7d")))}</div>'
             f'</div>'
         )
@@ -248,8 +247,8 @@ body{{width:1920px;height:1080px;background:radial-gradient(circle at 18% 12%,#1
 </style></head><body>
 <div class="hdr">
   <div>
-    <div class="kicker">🐂 {html.escape(BRAND_NAME)} BULL ENGINE · CLOSED STRUCTURE REPLAY</div>
-    <div class="title">TOP 4 <span>TRAILING REPLAY</span></div>
+    <div class="kicker">🐂 {html.escape(BRAND_NAME)} BULL ENGINE · STRATEGY CLOSED REPLAY</div>
+    <div class="title">TOP 4 <span>PEAK REPLAY</span></div>
   </div>
   <div class="badge-r">
     <div class="handle">{html.escape(WATERMARK_HANDLE)}</div>
@@ -257,7 +256,7 @@ body{{width:1920px;height:1080px;background:radial-gradient(circle at 18% 12%,#1
   </div>
 </div>
 <div class="avg-bar">
-  <div class="avg-lbl">4-Coin Average Peak Expansion (Closed Trailing Structures)</div>
+  <div class="avg-lbl">4-Coin Average Peak Expansion (Closed Strategies)</div>
   <div class="avg-val">+{avg_peak:.1f}%</div>
 </div>
 <div class="grid">{''.join(cards_html)}</div>
@@ -341,7 +340,7 @@ body{{width:1920px;height:1080px;background:#050b16;color:#e6edf7;font-family:'S
 <div class="main">
   <div class="chart-panel">
     <div class="chart-hdr">
-      <span>REAL CANDLE REPLAY (DETECTION → PEAK → TRAILING CLOSE)</span>
+      <span>REAL CANDLE REPLAY (DETECTION REF → PEAK EXPANSION)</span>
       <span>{html.escape(date_str)}</span>
     </div>
     {chart_svg}
@@ -355,8 +354,8 @@ body{{width:1920px;height:1080px;background:#050b16;color:#e6edf7;font-family:'S
       <div class="kv-grid">
         <div class="kv"><div class="k">Ref Price</div><div class="v">{html.escape(fmt_price(ref_p))}</div></div>
         <div class="kv"><div class="k">Peak Price</div><div class="v g">{html.escape(fmt_price(peak_p))}</div></div>
-        <div class="kv"><div class="k">Trailing Close</div><div class="v g">{html.escape(fmt_price(close_p))} ({html.escape(_fmt_signed(close_pct))})</div></div>
         <div class="kv"><div class="k">Invalidation (SL)</div><div class="v r">{html.escape(fmt_price(sl_p))}</div></div>
+        <div class="kv"><div class="k">Status</div><div class="v g">STRATEGY CLOSED</div></div>
       </div>
     </div>
     <div>
@@ -366,7 +365,7 @@ body{{width:1920px;height:1080px;background:#050b16;color:#e6edf7;font-family:'S
   </div>
 </div>
 <div class="foot">
-  <span>{html.escape(WATERMARK_HANDLE)} · BCS Bull Engine Closed Trailing Replay</span>
+  <span>{html.escape(WATERMARK_HANDLE)} · BCS Bull Engine Strategy Closed Replay</span>
   <span>Automated technical scan archive only · Not financial advice (NFA)</span>
 </div>
 </body></html>"""
@@ -374,7 +373,7 @@ body{{width:1920px;height:1080px;background:#050b16;color:#e6edf7;font-family:'S
 
 
 def build_top4_x_main_post(payload: Dict[str, Any]) -> str:
-    """Build strictly Non-Advisory, 0-link English X post for TOP 4 Profit Trailing Replay (ZERO TP/Rumble)."""
+    """Build strictly Non-Advisory, 0-link English X post for TOP 4 Peak Replay (Ref + Peak ONLY, ZERO TP/Trailing/Rumble)."""
     date_str = str(payload.get("date_str") or "")
     items = list(payload.get("items") or [])[:4]
     bases = [str(it.get("symbol") or "").replace("USDT", "").upper() for it in items]
@@ -382,16 +381,17 @@ def build_top4_x_main_post(payload: Dict[str, Any]) -> str:
     for idx, it in enumerate(items, start=1):
         sym = str(it.get("symbol") or "").upper()
         ex = "Bybit Excl" if str(it.get("exchange") or "").upper() == "BYBIT_EXCLUSIVE" else "Binance"
+        ref_s = fmt_price(it.get("ref_price"))
+        peak_s = fmt_price(it.get("peak_price_7d"))
         peak = to_float(it.get("peak_pct_7d"), 0.0)
-        close_p = to_float(it.get("close_move_pct"), 0.0)
         hi_lv = int(to_float(it.get("highest_level_reached"), 0))
         z_str = f" · R{hi_lv} cleared" if hi_lv > 0 else ""
-        lines.append(f"{idx}) ${sym} ({ex}) — Peak +{peak:.1f}% | Close {_fmt_signed(close_p)}{z_str}")
+        lines.append(f"{idx}) ${sym} ({ex}) — Ref {ref_s} → Peak {peak_s} (+{peak:.1f}%){z_str}")
     tag1 = f"#{bases[0]}" if bases else "#Crypto"
     post = (
-        f"🏁 TOP 4 Closed Trailing Replay ({date_str})\n\n"
+        f"🏁 TOP 4 Strategy Closed Replay ({date_str})\n\n"
         + "\n".join(lines)
-        + f"\n\nReal chart replay from detection Ref to trailing close via {WATERMARK_HANDLE}.\n"
+        + f"\n\nReal chart replay from detection Ref to Peak expansion via {WATERMARK_HANDLE}.\n"
         f"{tag1} #Crypto\n\n"
         "Automated technical scan archive only. Not financial advice (NFA)."
     )
@@ -399,22 +399,24 @@ def build_top4_x_main_post(payload: Dict[str, Any]) -> str:
 
 
 def build_top4_youtube_meta(payload: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
-    """Build strictly Non-Advisory, zero-TP English YouTube metadata (Telegram-only link)."""
+    """Build strictly Non-Advisory, zero-TP English YouTube metadata (Ref + Peak ONLY, Telegram-only link)."""
     date_str = str(payload.get("date_str") or "")
     items = list(payload.get("items") or [])[:4]
     bases = [str(it.get("symbol") or "").replace("USDT", "").upper() for it in items]
     top_peak = max((to_float(it.get("peak_pct_7d"), 0.0) for it in items), default=0.0)
     syms_short = " · ".join(f"${b}" for b in bases[:4])
-    title = relabel_non_advisory_copy(f"TOP 4 Trailing Replay +{top_peak:.0f}% Peak | {syms_short} | BCS Bull Engine")[:98]
+    title = relabel_non_advisory_copy(f"TOP 4 Peak Replay +{top_peak:.0f}% | {syms_short} | BCS Bull Engine")[:98]
     rows = []
     for idx, it in enumerate(items, start=1):
         sym = str(it.get("symbol") or "").upper()
+        ref_s = fmt_price(it.get("ref_price"))
+        peak_s = fmt_price(it.get("peak_price_7d"))
         peak = to_float(it.get("peak_pct_7d"), 0.0)
         hi_lv = int(to_float(it.get("highest_level_reached"), 0))
-        z_txt = f"R{hi_lv} Resistance Cleared" if hi_lv > 0 else "Closed Trailing Structure"
-        rows.append(f"{idx}. ${sym} — Peak +{peak:.1f}% ({z_txt})")
+        z_txt = f"R{hi_lv} Resistance Cleared" if hi_lv > 0 else "Strategy Closed"
+        rows.append(f"{idx}. ${sym} — Ref {ref_s} → Peak {peak_s} (+{peak:.1f}% · {z_txt})")
     desc = relabel_non_advisory_copy(
-        f"BCS Bull Engine ({WATERMARK_HANDLE}) TOP 4 Closed Trailing Structure Replay ({date_str})\n\n"
+        f"BCS Bull Engine ({WATERMARK_HANDLE}) TOP 4 Strategy Closed Replay ({date_str})\n\n"
         + "\n".join(rows)
         + f"\n\nTelegram Free Review Channel: {FREE_TELEGRAM_URL}\n\n"
         "Automated technical scan archive only. Objective price structure & resistance levels — Not financial advice (NFA)."
@@ -479,18 +481,17 @@ def render_top4_profit_video(payload: Dict[str, Any], out_mp4: str, thumb_png: s
     bases_spoken = ", ".join(str(it.get("symbol") or "").replace("USDT", "") for it in items)
     slides.append((
         build_top4_cover_html(payload),
-        f"B C S Bull Engine Top 4 closed trailing structure replay. Featured pairs: {bases_spoken}.",
+        f"B C S Bull Engine Top 4 strategy closed peak replay. Featured pairs: {bases_spoken}.",
         5.0,
     ))
     for rank, it in enumerate(items, start=1):
         base = str(it.get("symbol") or "").replace("USDT", "").upper()
         peak_pct = to_float(it.get("peak_pct_7d"), 0.0)
-        close_pct = to_float(it.get("close_move_pct"), 0.0)
         hi_lv = int(to_float(it.get("highest_level_reached"), 0))
-        z_txt = f"clearing resistance zone R {hi_lv}" if hi_lv > 0 else "completing its trailing move"
+        z_txt = f"clearing resistance zone R {hi_lv}" if hi_lv > 0 else "completing the strategy cycle"
         narration = (
-            f"Number {rank}, {base}, expanded plus {peak_pct:.1f} percent to its peak, "
-            f"{z_txt}, before closing the trailing structure at {close_pct:+.1f} percent."
+            f"Number {rank}, {base}, expanded plus {peak_pct:.1f} percent from detection reference to its peak, "
+            f"{z_txt}."
         )
         assert_top4_compliant(narration)
         slides.append((build_top4_coin_slide_html(it, rank, len(items), date_str), narration, 9.0))
@@ -585,7 +586,7 @@ def run_top4_render_and_deliver(payload_path: str) -> Dict[str, Any]:
             op_token,
             op_chat_id,
             out_mp4,
-            caption=f"🏁 [TOP 4 수익 트레일링 리플레이 영상] {tickers_lbl} ({pack_id})",
+            caption=f"🏁 [TOP 4 전략 종료 피크 리플레이 영상] {tickers_lbl} ({pack_id})",
             reply_markup=x_markup,
         )
 
