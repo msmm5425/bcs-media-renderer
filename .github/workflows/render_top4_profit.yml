@@ -21,7 +21,7 @@ concurrency:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - name: Checkout public media renderer
         uses: actions/checkout@v4
@@ -91,6 +91,7 @@ jobs:
           FREE_CHANNEL_URL: ${{ vars.FREE_CHANNEL_URL }}
           YT_AUTO_UPLOAD_ENABLED: ${{ vars.YT_AUTO_UPLOAD_ENABLED || 'false' }}
           YT_PRIVACY_STATUS: ${{ vars.YT_PRIVACY_STATUS || 'public' }}
+          YT_LOCALE_MODE: ${{ vars.YT_LOCALE_MODE || 'growth' }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}

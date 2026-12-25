@@ -547,73 +547,10 @@ def render_top4_profit_video(payload: Dict[str, Any], out_mp4: str, thumb_png: s
 
 
 def run_top4_render_and_deliver(payload_path: str) -> Dict[str, Any]:
-    """Render TOP 4 Profit Replay MP4, deliver to Operator DM (@an_roro_bot), and optionally upload to YouTube."""
-    with open(payload_path, "r", encoding="utf-8") as f:
-        payload = json.load(f)
-    items = list(payload.get("items") or [])[:4]
-    if len(items) < 1:
-        raise ValueError("top4_profit payload has no items")
-    pack_id = str(payload.get("pack_id") or "TOP4_PROFIT")
+    """Render full 16:9 Cinema TOP 4 Strategy Closed Peak Replay MP4 (X + YouTube shared 4-coin)."""
+    import cinema_report_engine
 
-    os.makedirs(TMP_VIDEOS_DIR, exist_ok=True)
-    os.makedirs(TMP_CHARTS_DIR, exist_ok=True)
-    out_mp4 = os.path.join(TMP_VIDEOS_DIR, f"{pack_id.lower()}.mp4")
-    thumb_png = os.path.join(TMP_CHARTS_DIR, f"{pack_id.lower()}_thumb.png")
-    render_top4_profit_video(payload, out_mp4, thumb_png)
-
-    token = str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
-    admin_id = str(os.getenv("ADMIN_TELEGRAM_ID") or "").strip()
-    op_token, op_chat_id = resolve_operator_target(token, admin_id)
-    op_dm_enabled = str(os.getenv("OPERATOR_DM_ENABLED", "true") or "true").strip().lower() not in ("0", "false", "no", "off")
-
-    bases = [str(it.get("symbol") or "").replace("USDT", "").upper() for it in items]
-    tickers_lbl = " · ".join(f"${b}" for b in bases if b)
-
-    op_sent = False
-    if op_dm_enabled and op_token and op_chat_id:
-        x_post = build_top4_x_main_post(payload)
-        x_markup = build_x_intent_reply_markup(
-            x_post, button_label="🚀 X(트위터)에 TOP 4 수익 리플레이 영문 원문 입력하기"
-        )
-        if os.path.exists(thumb_png):
-            _tg_send_photo(
-                op_token,
-                op_chat_id,
-                thumb_png,
-                caption=f"🖼️ [TOP 4 수익 리플레이 대표 썸네일] {tickers_lbl} ({WATERMARK_HANDLE})",
-            )
-        op_sent = _tg_send_video(
-            op_token,
-            op_chat_id,
-            out_mp4,
-            caption=f"🏁 [TOP 4 전략 종료 피크 리플레이 영상] {tickers_lbl} ({pack_id})",
-            reply_markup=x_markup,
-        )
-
-    yt_url = ""
-    if str(os.getenv("YT_AUTO_UPLOAD_ENABLED", "false") or "false").strip().lower() in ("1", "true", "yes", "on"):
-        meta_by_lang = build_top4_youtube_meta(payload)
-        meta_payload = build_youtube_meta_i18n_json_payload(
-            upload_key=pack_id,
-            symbol=f"TOP4_{'_'.join(bases[:4])}",
-            video_path=out_mp4,
-            thumbnail_path=thumb_png,
-            meta_by_lang=meta_by_lang,
-            subtitle_paths_by_lang={},
-            locale_mode="en_only",
-            upload_category="profit",
-        )
-        meta_json_p = write_youtube_meta_i18n_json(meta_payload, os.path.join(TMP_CHARTS_DIR, "top4_yt_meta.json"))
-        yt_res = youtube_uploader.upload_from_meta_json(meta_json_p, cleanup_temp_files=False)
-        if yt_res.get("ok") and yt_res.get("video_id"):
-            yt_url = f"https://youtu.be/{yt_res['video_id']}"
-
-    return {
-        "ok": True,
-        "pack_id": pack_id,
-        "operator_video_sent": op_sent,
-        "youtube_url": yt_url,
-    }
+    return cinema_report_engine.run_cinema_report(payload_path, mode="top4")
 
 
 def main() -> None:

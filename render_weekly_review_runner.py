@@ -155,76 +155,16 @@ def build_weekly_x_main_post(payload: Dict[str, Any]) -> str:
 
 def run_weekly_render_and_post(payload_path: str) -> Dict[str, Any]:
     """
-    Option 1-A Sunday Weekly Pipeline:
-      1. Render 16:9 weekly Top 2 + SL 2 MP4 and send to Operator DM ONLY (for X posting).
-      2. Post clean text summary + Pay Bot CTA button ONLY (`sendMessage`, ZERO video) to Free Channel.
+    Monday Weekly Pipeline (Previous Mon–Sun KST Top 2 Peak + 2 Regret SL):
+      1. Render full 16:9 Cinema MP4 (242s LightweightCharts + 3D Cyber Bull + 24h Post-SL Replay).
+      2. Deliver Thumbnail + Video to Operator DM (`@an_roro_bot`) AND auto-upload to YouTube (14-Lang).
+      3. Post clean protected text summary + Pay Bot CTA (`protect_content=True`, ZERO video) to Free Channel.
     """
-    with open(payload_path, "r", encoding="utf-8") as f:
-        payload = json.load(f)
+    import cinema_report_engine
 
-    os.makedirs(TMP_VIDEOS_DIR, exist_ok=True)
-    out_mp4 = os.path.join(TMP_VIDEOS_DIR, f"weekly_{payload.get('date_str', 'review')}.mp4")
-    render_weekly_mp4(payload, out_mp4)
-
-    bot_user = str(os.getenv("BOT_USERNAME") or "").lstrip("@").strip()
-    caption, reply_markup = build_weekly_review_caption(
-        payload.get("metrics") or {},
-        payload.get("top2") or [],
-        payload.get("sl2") or [],
-        bot_username=bot_user,
-        date_label=str(payload.get("date_str") or ""),
-    )
-
-    token = str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
-    admin_id = str(os.getenv("ADMIN_TELEGRAM_ID") or "").strip()
-    op_token, op_chat_id = resolve_operator_target(token, admin_id)
-    op_dm_enabled = str(os.getenv("OPERATOR_DM_ENABLED", "true") or "true").strip().lower() not in ("0", "false", "no", "off")
-    free_ch_id = str(os.getenv("FREE_CHANNEL_ID") or "").strip()
-
-    operator_video_sent = False
-    if op_dm_enabled and op_token and op_chat_id:
-        x_post = build_weekly_x_main_post(payload)
-        x_markup = build_x_intent_reply_markup(x_post, button_label="🚀 X(트위터)에 주간 리뷰 영문 원문 입력하기")
-        with open(out_mp4, "rb") as vf:
-            resp_op = requests.post(
-                f"https://api.telegram.org/bot{op_token}/sendVideo",
-                data={
-                    "chat_id": op_chat_id,
-                    "caption": f"🎬 [X 주간 리뷰 Top 2 + SL 2] ({payload.get('date_str', '')})",
-                    "disable_notification": "false",
-                    "supports_streaming": "true",
-                    "reply_markup": json.dumps(x_markup, ensure_ascii=False),
-                },
-                files={"video": (os.path.basename(out_mp4), vf, "video/mp4")},
-                timeout=120,
-            )
-            operator_video_sent = resp_op.status_code == 200
-
-    # Option 1-A + A-1: Free Channel receives clean text summary + Pay Bot CTA ONLY (protect_content=True, ZERO video uploads)
-    free_text_sent = False
-    if token and free_ch_id:
-        resp_free = requests.post(
-            f"https://api.telegram.org/bot{token}/sendMessage",
-            json={
-                "chat_id": free_ch_id,
-                "text": caption,
-                "parse_mode": "HTML",
-                "protect_content": True,
-                "disable_web_page_preview": True,
-                "disable_notification": False,
-                "reply_markup": reply_markup,
-            },
-            timeout=15,
-        )
-        free_text_sent = resp_free.status_code == 200
-
-    return {
-        "ok": True,
-        "video": out_mp4,
-        "operator_video_sent": operator_video_sent,
-        "free_text_sent": free_text_sent,
-        "sent": free_text_sent or operator_video_sent,
-    }
+    res = cinema_report_engine.run_cinema_report(payload_path, mode="monday")
+    res["sent"] = bool(res.get("free_text_sent") or res.get("operator_video_sent"))
+    return res
 
 
 def main():

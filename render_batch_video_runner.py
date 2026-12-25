@@ -531,7 +531,7 @@ def render_batch_from_payload(payload_path: str) -> Dict[str, Any]:
         )
         if op_dm_enabled and op_token and op_chat_id:
             dm_spec = build_operator_part_dm_spec(
-                items[:2], 1, batch_id, "", free_ch_url, delay_hours=4, total_parts=1
+                items[:2], 1, batch_id, "", free_ch_url, delay_hours=12, total_parts=1
             )
             if lead_thumb_path:
                 _tg_send_photo(op_token, op_chat_id, lead_thumb_path, caption=dm_spec["thumb_caption"])

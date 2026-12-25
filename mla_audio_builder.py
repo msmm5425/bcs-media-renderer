@@ -285,7 +285,7 @@ def render_report_thumbnail_html(report_bundle, mode="top3", lang="en"):
         for idx, p in enumerate(picks, start=1):
             sym = _base_coin_str(p.get("base_coin") or p.get("symbol"))
             peak_pct = to_float(p.get("peak_pct", p.get("max_favorable_pct")), 0.0)
-            track_lbl = html.escape(str(p.get("track_short") or p.get("track_type") or "TRACK"))
+            track_lbl = html.escape(str(p.get("track_short") or "BULL ENGINE"))
             icon_html = _coin_badge_html({"base_coin": sym}, p.get("icon_b64"), size=icon_sz)
             cards.append(f"""
             <div style="background:rgba(15,23,42,0.92);border:2px solid rgba(0,230,118,0.58);border-radius:22px;padding:{pad_css};display:flex;flex-direction:column;gap:14px;box-shadow:0 0 28px rgba(0,230,118,0.16);min-width:0">

@@ -109,6 +109,8 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
             self.assertEqual(m_msg.call_count, 0)
 
     def test_weekly_review_video_operator_only_and_protected_text_free_channel(self):
+        import cinema_report_engine as cre
+
         cap, mk = dwr.build_weekly_review_caption(
             {"peak_move_avg_7d_display": "+16.4%", "avg_sl_display": "-6.0%"},
             [{"symbol": "SOLUSDT", "peak_pct_7d": 24.5}],
@@ -125,29 +127,42 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
             Path(wp).write_text(
                 json.dumps(
                     {
-                        "date_str": "2026-12-27",
+                        "date_str": "2026-12-21 ~ 2026-12-27",
                         "metrics": {"peak_move_avg_7d_display": "+16.4%", "avg_sl_display": "-6.0%"},
-                        "top2": [{"symbol": "SOLUSDT", "peak_pct_7d": 24.5}],
-                        "sl2": [{"symbol": "ARBUSDT", "ref_price": 1.0, "sl_price": 0.94, "status": "SL_HIT"}],
+                        "top2": [
+                            {"symbol": "SOLUSDT", "ref_price": 100.0, "sl_price": 94.0, "peak_pct_7d": 24.5, "hold_time": "14h 20m", "exchange": "BINANCE"},
+                            {"symbol": "AVAXUSDT", "ref_price": 30.0, "sl_price": 28.2, "peak_pct_7d": 18.0, "hold_time": "9h 10m", "exchange": "BYBIT_EXCLUSIVE"},
+                        ],
+                        "sl2": [
+                            {"symbol": "ARBUSDT", "ref_price": 1.0, "sl_price": 0.94, "sl_pct": -6.0, "post_high_pct": 12.5, "status": "SL_HIT"},
+                            {"symbol": "OPUSDT", "ref_price": 2.0, "sl_price": 1.88, "sl_pct": -6.0, "post_high_pct": 4.0, "status": "SL_HIT"},
+                        ],
                     }
                 ),
                 encoding="utf-8",
             )
             calls = []
 
-            def _fake_render(payload, out_mp4):
-                Path(out_mp4).parent.mkdir(parents=True, exist_ok=True)
-                Path(out_mp4).write_bytes(b"\x00" * 2048)
-                return out_mp4
+            def _fake_cinema(bundle, items, out_dir, prefix="monday"):
+                os.makedirs(out_dir, exist_ok=True)
+                mp4 = os.path.join(out_dir, f"{prefix}.mp4")
+                thm = os.path.join(out_dir, f"{prefix}.png")
+                wav = os.path.join(out_dir, f"{prefix}.wav")
+                Path(mp4).write_bytes(b"\x00" * 2048)
+                Path(thm).write_bytes(b"\x89PNG" + b"\x00" * 64)
+                Path(wav).write_bytes(b"\x00" * 64)
+                return mp4, thm, wav
 
             def _fake_post(url, data=None, json=None, files=None, timeout=120):
                 calls.append({"url": url, "data": data, "json": json})
                 return mock.Mock(status_code=200)
 
             with (
-                mock.patch.object(rwrr, "TMP_VIDEOS_DIR", os.path.join(td, "v")),
-                mock.patch.object(rwrr, "render_weekly_mp4", side_effect=_fake_render),
-                mock.patch.object(rwrr.requests, "post", side_effect=_fake_post),
+                mock.patch.object(cre, "render_cinema_mp4_and_thumb", side_effect=_fake_cinema),
+                mock.patch.object(cre, "_tg_send_photo", return_value=True) as m_photo,
+                mock.patch.object(cre, "_tg_send_video", return_value=True) as m_video,
+                mock.patch.object(cre, "_upload_cinema_report_to_youtube", return_value="https://youtu.be/mon123") as m_yt,
+                mock.patch("requests.post", side_effect=_fake_post),
                 mock.patch.dict(
                     os.environ,
                     {
@@ -165,10 +180,14 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
 
             self.assertTrue(res["operator_video_sent"])
             self.assertTrue(res["free_text_sent"])
-            self.assertEqual(len(calls), 2)
-            self.assertIn("/botop_tok/sendVideo", calls[0]["url"])
-            self.assertIn("/botpay_tok/sendMessage", calls[1]["url"])
-            self.assertIs(calls[1]["json"]["protect_content"], True)
+            self.assertEqual(res["youtube_url"], "https://youtu.be/mon123")
+            self.assertEqual(m_photo.call_count, 1)
+            self.assertEqual(m_video.call_count, 1)
+            self.assertEqual(m_video.call_args.args[0], "op_tok")
+            self.assertEqual(m_yt.call_count, 1)
+            self.assertEqual(len(calls), 1)
+            self.assertIn("/botpay_tok/sendMessage", calls[0]["url"])
+            self.assertIs(calls[0]["json"]["protect_content"], True)
 
     def test_youtube_notifier_routes_to_operator_and_public_repo_sanitized(self):
         import copy_master as cm
@@ -315,8 +334,11 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
         self.assertAlmostEqual(float(res_4h["low"].min()), float(clipped["low"].min()))
 
     def test_top4_profit_replay_renderer_zero_tp_bcs_scn_and_operator_delivery(self):
-        """TOP 4 Profit Replay HTML, X post, YouTube meta & Operator DM carry @bcs_scn and ZERO TP/Win Rate/Track leaks."""
+        """TOP 4 & Monday Cinema Report Engine: LightweightCharts HTML, Heart-Bull Thumbnail, X post, 14-Lang YT meta & Operator DM carry @bcs_scn and ZERO TP/Win Rate/Track/Trailing leaks."""
         import re
+        import cinema_report_engine as cre
+        import copy_master as cm
+        import mla_audio_builder as mab
         import render_top4_profit_runner as rt4
 
         tp_re = re.compile(r"\bTP\s*[1-5]?\b|take[\s-]*profit|\bwin[\s-]*rate\b|\btrack\s*[a-h]\b|\btrailing\b|close\s*ref|close:", re.IGNORECASE)
@@ -338,12 +360,13 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
                     "channel_type": "SHORT_TERM",
                     "track_id": "ENGINE",
                     "direction": "LONG",
+                    "confluence_tag": "Breakout + Flow",
+                    "confluence_score": 4,
+                    "hold_time": f"{6 + i}h 30m",
                     "ref_price": 10.0,
                     "sl_price": 9.4,
                     "peak_price_7d": 10.0 * (1.0 + (35 - i * 5) / 100.0),
                     "peak_pct_7d": float(35 - i * 5),
-                    "close_price": 10.0 * (1.0 + (22 - i * 4) / 100.0),
-                    "close_move_pct": float(22 - i * 4),
                     "highest_level_reached": 3,
                     "levels": [
                         {"label": "R1", "price": 10.8, "pct": 8.0},
@@ -359,37 +382,67 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
             ],
         }
 
-        cover_html = rt4.build_top4_cover_html(payload)
-        slide_html = rt4.build_top4_coin_slide_html(payload["items"][0], 1, 4, "2026-12-25")
-        x_post = rt4.build_top4_x_main_post(payload)
-        yt_meta = rt4.build_top4_youtube_meta(payload)
+        # 1) Full cinema engine bundle + LightweightCharts HTML + Heart-Bull Thumbnail + X post + 14-Lang YT meta (TOP4 & MONDAY)
+        bundle_t4, items_t4 = cre.build_cinema_script_bundle("top4", payload)
+        html_t4 = cre.render_cinema_report_html(bundle_t4, items_t4)
+        thumb_t4 = rbvr.relabel_non_advisory_copy(mab.render_report_thumbnail_html(bundle_t4, mode="top3", lang="en"))
+        x_t4 = cre.build_cinema_x_post("top4", bundle_t4, items_t4)
 
-        for blob in (cover_html, slide_html, x_post, yt_meta["en"]["title"], yt_meta["en"]["description"]):
-            self.assertIsNone(tp_re.search(blob), f"Forbidden term leaked in TOP4 output: {blob[:120]}")
-        self.assertIn("@bcs_scn", cover_html)
-        self.assertIn("@bcs_scn", slide_html)
-        self.assertIn("@bcs_scn", x_post)
-        self.assertNotIn("http", x_post.lower())
-        self.assertIn("https://t.me/bcs_scn_247", yt_meta["en"]["description"])
-        self.assertIn("<svg", slide_html)
+        self.assertIn("LightweightCharts", html_t4)
+        self.assertIn("@bcs_scn", html_t4)
+        self.assertIn("R1", html_t4)
+        self.assertIn("Hold 7h 30m", x_t4)
+        self.assertNotIn("http", x_t4.lower())
+        self.assertIsNone(tp_re.search(x_t4))
+        self.assertIsNone(tp_re.search(re.sub(r"<[^>]+>", " ", re.sub(r"<(script|style)\b[^>]*>.*?</\1>", " ", thumb_t4, flags=re.I | re.S))))
 
+        # 14-Lang report YouTube metadata has ZERO TP across all locales
+        all_langs = ["en"] + list(cm.get_active_yt_localization_locales("growth"))
+        yt_all = cm.build_report_youtube_meta_dict(bundle_t4, mode="top3", langs=all_langs)
+        for lc, blk in yt_all.items():
+            self.assertIsNone(tp_re.search(blk["title"]), f"TP leaked in report title ({lc}): {blk['title']}")
+            self.assertIsNone(tp_re.search(blk["description"]), f"TP leaked in report desc ({lc}): {blk['description']}")
+        self.assertIn("https://t.me/bcs_scn_247", yt_all["en"]["description"])
+
+        # Monday cinema bundle + HTML + Thumbnail + X post
+        mon_pl = {
+            "date_str": "2026-12-21 ~ 2026-12-27",
+            "metrics": {"peak_move_avg_7d_display": "+21.4%", "avg_sl_display": "-6.0%"},
+            "top2": payload["items"][:2],
+            "sl2": [
+                {"symbol": "SL1USDT", "ref_price": 10.0, "sl_price": 9.4, "sl_pct": -6.0, "post_high_pct": 14.2, "candles_15m": sample_candles},
+                {"symbol": "SL2USDT", "ref_price": 20.0, "sl_price": 18.8, "sl_pct": -6.0, "post_high_pct": 3.5, "candles_15m": sample_candles},
+            ],
+        }
+        bundle_m, items_m = cre.build_cinema_script_bundle("monday", mon_pl)
+        html_m = cre.render_cinema_report_html(bundle_m, items_m)
+        thumb_m = rbvr.relabel_non_advisory_copy(mab.render_report_thumbnail_html(bundle_m, mode="monday", lang="en"))
+        x_m = cre.build_cinema_x_post("monday", bundle_m, items_m)
+        self.assertIn("BTC Macro Context", html_m)
+        self.assertIn("POST +14%", thumb_m)
+        self.assertIn("@bcs_scn", x_m)
+        self.assertIsNone(tp_re.search(x_m))
+
+        # 2) End-to-end delivery through render_top4_profit_runner -> cinema_report_engine -> Operator DM + YouTube
         with tempfile.TemporaryDirectory() as td:
             pp = os.path.join(td, "top4.json")
             Path(pp).write_text(json.dumps(payload), encoding="utf-8")
 
-            def _fake_render(pl, mp4_p, th_p):
-                Path(mp4_p).parent.mkdir(parents=True, exist_ok=True)
-                Path(th_p).parent.mkdir(parents=True, exist_ok=True)
+            def _fake_cinema(bundle, items, out_dir, prefix="top4"):
+                os.makedirs(out_dir, exist_ok=True)
+                mp4_p = os.path.join(out_dir, f"{prefix}.mp4")
+                th_p = os.path.join(out_dir, f"{prefix}.png")
+                wav_p = os.path.join(out_dir, f"{prefix}.wav")
                 Path(mp4_p).write_bytes(b"\x00" * 4096)
                 Path(th_p).write_bytes(b"\x89PNG" + b"\x00" * 64)
-                return mp4_p, th_p
+                Path(wav_p).write_bytes(b"\x00" * 64)
+                return mp4_p, th_p, wav_p
 
             with (
-                mock.patch.object(rt4, "TMP_VIDEOS_DIR", os.path.join(td, "tv")),
-                mock.patch.object(rt4, "TMP_CHARTS_DIR", os.path.join(td, "tc")),
-                mock.patch.object(rt4, "render_top4_profit_video", side_effect=_fake_render),
-                mock.patch.object(rt4, "_tg_send_photo", return_value=True) as m_photo,
-                mock.patch.object(rt4, "_tg_send_video", return_value=True) as m_video,
+                mock.patch.object(cre, "render_cinema_mp4_and_thumb", side_effect=_fake_cinema),
+                mock.patch.object(cre, "_tg_send_photo", return_value=True) as m_photo,
+                mock.patch.object(cre, "_tg_send_video", return_value=True) as m_video,
+                mock.patch.object(cre, "_upload_cinema_report_to_youtube", return_value="https://youtu.be/t4vid") as m_yt,
                 mock.patch.dict(
                     os.environ,
                     {
@@ -397,7 +450,7 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
                         "ADMIN_TELEGRAM_ID": "111222",
                         "OPERATOR_BOT_TOKEN": "op_tok",
                         "OPERATOR_CHAT_ID": "8063699859",
-                        "YT_AUTO_UPLOAD_ENABLED": "false",
+                        "YT_AUTO_UPLOAD_ENABLED": "true",
                     },
                     clear=False,
                 ),
@@ -406,10 +459,12 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
 
             self.assertTrue(res["ok"])
             self.assertTrue(res["operator_video_sent"])
+            self.assertEqual(res["youtube_url"], "https://youtu.be/t4vid")
             self.assertEqual(m_photo.call_count, 1)
             self.assertEqual(m_video.call_count, 1)
             self.assertEqual(m_video.call_args.args[0], "op_tok")
             self.assertEqual(m_video.call_args.args[1], "8063699859")
+            self.assertEqual(m_yt.call_count, 1)
 
 
 if __name__ == "__main__":
