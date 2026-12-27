@@ -271,12 +271,8 @@ def render_capture_pack_thumbnail_html(pack_items, lang="en"):
     n_coins = max(1, len(items))
     is_two = n_coins <= 2
     badge_lbl = f"BULLISH COIN SCANNER · {n_coins}-COIN SCAN PACK"
-    title_txt = (
-        "2-COIN DELAYED SCAN & RESISTANCE MAP"
-        if is_two
-        else f"{n_coins}-COIN DELAYED SCAN & RESISTANCE MAP"
-    )
-    cols = 2 if is_two else min(4, max(3, n_coins))
+    title_txt = f"{n_coins}-COIN DELAYED SCAN & RESISTANCE MAP"
+    cols = 1 if n_coins == 1 else (2 if is_two else min(4, max(3, n_coins)))
     icon_sz = 104 if is_two else 72
     sym_fs = 54 if is_two else 38
     pct_fs = 48 if is_two else 40

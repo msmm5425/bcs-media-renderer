@@ -298,19 +298,117 @@ def _normalize_cinema_item(raw: Dict[str, Any], *, is_missed: bool = False) -> D
     }
 
 
+def _build_i18n_cinema_subs(kind: str, **kw: Any) -> Dict[str, str]:
+    """Generate genuine localized Spanish, Portuguese (BR), and Japanese subtitles for cinema reports."""
+    base = str(kw.get("base") or "")
+    peak = to_float(kw.get("peak"), 0.0)
+    hold = str(kw.get("hold") or "--")
+    rank = int(to_float(kw.get("rank"), 1))
+    date_str = str(kw.get("date_str") or "")
+    syms = str(kw.get("syms") or "")
+    sl_p = to_float(kw.get("sl_p"), -6.0)
+    mfe = to_float(kw.get("mfe"), 0.0)
+    post_hi = to_float(kw.get("post_hi"), 0.0)
+    peak_avg = str(kw.get("peak_avg") or "+0.0%")
+    sl_avg = str(kw.get("sl_avg") or "N/A")
+    ref_s = str(kw.get("ref_s") or "")
+    tag = str(kw.get("tag") or "")
+    r_stage = int(to_float(kw.get("r_stage"), 0))
+    if kind == "top4_intro":
+        return {
+            "sub_es": f"B.C.S TOP 4 REPLAY ({syms}) · Repetición de velas reales y zonas de resistencia",
+            "sub_pt_br": f"B.C.S TOP 4 REPLAY ({syms}) · Replay real de candles e mapa de resistência",
+            "sub_ja": f"B.C.S TOP 4 ピークリプレイ ({syms}) · 実チャート検証とレジスタンス分析",
+        }
+    if kind == "top4_before":
+        return {
+            "sub_es": f"#{rank} ${base} · Pico +{peak:.1f}% · Duración {hold} · Referencia de detección",
+            "sub_pt_br": f"#{rank} ${base} · Pico +{peak:.1f}% · Duração {hold} · Referência inicial",
+            "sub_ja": f"#{rank} ${base} · ピーク +{peak:.1f}% · 保有 {hold} · 検出時の基準チャート",
+        }
+    if kind == "top4_replay":
+        r_es = f"superando R1–R{r_stage}" if r_stage > 0 else "expandiendo tras la detección"
+        r_pt = f"rompendo R1–R{r_stage}" if r_stage > 0 else "expandindo após a detecção"
+        r_ja = f"R1〜R{r_stage}レジスタンスを突破" if r_stage > 0 else "検出後に大きく上昇"
+        return {
+            "sub_es": f"${base} Replay en vivo · {r_es} hasta +{peak:.1f}%",
+            "sub_pt_br": f"${base} Replay ao vivo · {r_pt} até +{peak:.1f}%",
+            "sub_ja": f"${base} ライブ検証 · {r_ja}し最大 +{peak:.1f}% に到達",
+        }
+    if kind == "top4_reveal":
+        return {
+            "sub_es": f"${base} Estrategia cerrada · Ref {ref_s} → Pico +{peak:.1f}% · {hold} · {tag}",
+            "sub_pt_br": f"${base} Estratégia encerrada · Ref {ref_s} → Pico +{peak:.1f}% · {hold} · {tag}",
+            "sub_ja": f"${base} 戦略終了 · 基準 {ref_s} → ピーク +{peak:.1f}% · {hold} · {tag}",
+        }
+    if kind == "top4_outro":
+        return {
+            "sub_es": f"TOP 4 Replay completado · Sigue a {WATERMARK_HANDLE} para próximos escaneos",
+            "sub_pt_br": f"TOP 4 Replay concluído · Siga {WATERMARK_HANDLE} para os próximos scans",
+            "sub_ja": f"TOP 4 リプレイ完了 · 次回スキャンは {WATERMARK_HANDLE} をフォロー",
+        }
+    if kind == "mon_intro":
+        return {
+            "sub_es": f"Resumen Semanal ({date_str}) · Promedio Pico 7D {peak_avg} · Promedio SL {sl_avg}",
+            "sub_pt_br": f"Revisão Semanal ({date_str}) · Média Pico 7D {peak_avg} · Média SL {sl_avg}",
+            "sub_ja": f"月曜週間レビュー ({date_str}) · 7日ピーク平均 {peak_avg} · 平均SL {sl_avg}",
+        }
+    if kind == "mon_top_before":
+        return {
+            "sub_es": f"TOP #{rank} ${base} (+{peak:.1f}%) · {hold} · Referencia de detección",
+            "sub_pt_br": f"TOP #{rank} ${base} (+{peak:.1f}%) · {hold} · Referência de detecção",
+            "sub_ja": f"TOP #{rank} ${base} (+{peak:.1f}%) · 保有 {hold} · 検出基準価格",
+        }
+    if kind == "mon_top_replay":
+        return {
+            "sub_es": f"${base} Replay de velas · Superando resistencias hasta +{peak:.1f}%",
+            "sub_pt_br": f"${base} Replay de candles · Rompendo resistências até +{peak:.1f}%",
+            "sub_ja": f"${base} チャート検証 · レジスタンスを突破し +{peak:.1f}% まで伸長",
+        }
+    if kind == "mon_top_reveal":
+        return {
+            "sub_es": f"${base} Confluencia: {tag} · Pico +{peak:.1f}% · {hold}",
+            "sub_pt_br": f"${base} Confluência: {tag} · Pico +{peak:.1f}% · {hold}",
+            "sub_ja": f"${base} 構造要因: {tag} · ピーク +{peak:.1f}% · {hold}",
+        }
+    if kind == "mon_sl_replay":
+        return {
+            "sub_es": f"Revisión SL #{rank} ${base} · +{mfe:.1f}% Pico → {sl_p:.1f}% SL → 24H Post +{post_hi:.1f}%",
+            "sub_pt_br": f"Revisão SL #{rank} ${base} · +{mfe:.1f}% Pico → {sl_p:.1f}% SL → 24H Pós +{post_hi:.1f}%",
+            "sub_ja": f"SL検証 #{rank} ${base} · +{mfe:.1f}% 後 {sl_p:.1f}% SL → 24H後 +{post_hi:.1f}%",
+        }
+    if kind == "mon_sl_card":
+        return {
+            "sub_es": f"Lección de gestión de riesgo (${base}): disciplina estricta de invalidación SL",
+            "sub_pt_br": f"Lição de gestão de risco (${base}): disciplina estrita de invalidação SL",
+            "sub_ja": f"リスク管理の教訓 (${base}): 明確なSL無効化ルールの徹底",
+        }
+    return {
+        "sub_es": f"Resumen semanal completado · Sigue a {WATERMARK_HANDLE}",
+        "sub_pt_br": f"Revisão semanal concluída · Siga {WATERMARK_HANDLE}",
+        "sub_ja": f"週間レビュー完了 · 最新スキャンは {WATERMARK_HANDLE} をフォロー",
+    }
+
+
 def build_cinema_script_bundle(mode: str, payload: Dict[str, Any]) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
-    """Build zero-TP, zero-Track, `@bcs_scn` English cinema narration + SFX + chapters bundle."""
+    """Build zero-TP, zero-Track, `@bcs_scn` dynamic-timeline cinema narration + localized ES/PT/JA captions + SFX + chapters."""
+    os.environ["BCS_NO_EXCHANGE_API"] = "1"
     m = "top4" if str(mode or "top4").lower().strip() in ("top3", "top4") else "monday"
     date_str = _ascii_clean(payload.get("date_str") or datetime.now(tz=timezone.utc).strftime("%Y-%m-%d"))
     intro_s = REPORT_THUMB_INTRO_SEC
     sfx_schedule: List[Dict[str, Any]] = [{"key": "bull_snort", "at": round(0.40 + intro_s, 2), "vol": 0.78}]
     segments: List[Dict[str, Any]] = []
     chapters: List[Dict[str, Any]] = []
+    timeline_slots: List[Dict[str, Any]] = []
 
     if m == "top4":
         raw_items = list(payload.get("items") or [])[:4]
         items = [_normalize_cinema_item(it, is_missed=False) for it in raw_items]
-        body_tot = TOP4_BODY_SEC
+        intro_dur = 15.0
+        slot_dur = 60.0
+        outro_dur = 15.0
+        outro_start = intro_dur + slot_dur * len(items)
+        body_tot = outro_start + outro_dur
         syms_en = ", ".join(it["base_coin"] for it in items) or "Altcoins"
         chapters = [
             {"t": 0.0, "label_en": "Cover · TOP 4 Peak Replay"},
@@ -318,8 +416,13 @@ def build_cinema_script_bundle(mode: str, payload: Dict[str, Any]) -> Tuple[Dict
         ]
         for i, it in enumerate(items):
             r_lbl = f"R{it['r_stage']} Cleared" if it["r_stage"] > 0 else "Strategy Closed"
-            chapters.append({"t": round(intro_s + 15.0 + i * 60.0, 1), "label_en": f"#{i+1} {it['base_coin']} +{it['peak_pct']:.1f}% ({r_lbl})"})
-        chapters.append({"t": round(intro_s + 255.0, 1), "label_en": "TOP 4 Recap & Follow @bcs_scn"})
+            t_slot_s = intro_dur + i * slot_dur
+            chapters.append({"t": round(intro_s + t_slot_s, 1), "label_en": f"#{i+1} {it['base_coin']} +{it['peak_pct']:.1f}% ({r_lbl})"})
+            timeline_slots.append({
+                "kind": "win", "itemIdx": i, "chapId": f"coin_{i}",
+                "tStart": t_slot_s, "tEnd": t_slot_s + slot_dur, "beforeDur": 10.0, "replayDur": 28.0,
+            })
+        chapters.append({"t": round(intro_s + outro_start, 1), "label_en": "TOP 4 Recap & Follow @bcs_scn"})
 
         segments.append({
             "key": "intro",
@@ -327,10 +430,11 @@ def build_cinema_script_bundle(mode: str, payload: Dict[str, Any]) -> Tuple[Dict
             "t1": round(intro_s + 14.2, 2),
             "sub_en": f"B.C.S TOP 4 PEAK REPLAY ({syms_en}) · Real Candle Replay & Confluence Review",
             "tts_en": f"Bullish Coin Scanner TOP 4 Peak Replay: {syms_en}! Watch each real dual-exchange candle replay from detection reference to peak expansion. Let's roll the tape!",
+            **_build_i18n_cinema_subs("top4_intro", syms=syms_en),
         })
 
         for idx, it in enumerate(items):
-            t_b = intro_s + 15.0 + idx * 60.0
+            t_b = intro_s + intro_dur + idx * slot_dur
             base = it["base_coin"]
             peak = it["peak_pct"]
             hold = it["hold_time"]
@@ -355,6 +459,7 @@ def build_cinema_script_bundle(mode: str, payload: Dict[str, Any]) -> Tuple[Dict
                 "t1": round(t_b + 9.4, 2),
                 "sub_en": f"#{idx+1} ${base} · Peak +{peak:.1f}% · Hold {hold} · Original Detection Ref",
                 "tts_en": f"Number {idx+1}, {base}, reaching plus {peak:.1f} percent peak over {hold}. Here was the original chart structure at detection reference.",
+                **_build_i18n_cinema_subs("top4_before", rank=idx + 1, base=base, peak=peak, hold=hold),
             })
             r_desc = (
                 f"clearing R1, R2 and R3 up to plus {peak:.1f} percent peak"
@@ -375,6 +480,7 @@ def build_cinema_script_bundle(mode: str, payload: Dict[str, Any]) -> Tuple[Dict
                 "t1": round(t_b + 37.2, 2),
                 "sub_en": f"${base} Live Replay · {r_desc.title()}",
                 "tts_en": f"Now watch the live candles for {base} unfold after detection, {r_desc}.",
+                **_build_i18n_cinema_subs("top4_replay", base=base, peak=peak, r_stage=r_stage),
             })
             segments.append({
                 "key": f"top4_{idx}_reveal",
@@ -382,20 +488,25 @@ def build_cinema_script_bundle(mode: str, payload: Dict[str, Any]) -> Tuple[Dict
                 "t1": round(t_b + 59.2, 2),
                 "sub_en": f"${base} Strategy Closed · Ref {fmt_price(it['ref_price'])} → Peak +{peak:.1f}% · Hold {hold} · {tag}",
                 "tts_en": f"Strategy closed for {base} at plus {peak:.1f} percent peak over {hold}. Bull Engine confluence: {tag}, confirmed under {it['btc_macro_regime'].replace('_', ' ').lower()}.",
+                **_build_i18n_cinema_subs("top4_reveal", base=base, peak=peak, hold=hold, ref_s=fmt_price(it["ref_price"]), tag=tag),
             })
 
         segments.append({
             "key": "outro",
-            "t0": round(intro_s + 255.8, 2),
+            "t0": round(intro_s + outro_start + 0.8, 2),
             "t1": round(intro_s + body_tot - 1.0, 2),
             "sub_en": f"TOP 4 Peak Replay Complete · Follow {WATERMARK_HANDLE} for Live Scans",
             "tts_en": "That wraps our TOP 4 strategy closed peak replay. Follow B C S Bull Engine and turn on alerts for the next cycle.",
+            **_build_i18n_cinema_subs("top4_outro"),
         })
         bundle = {
             "mode": "top3",  # compatible with render_report_thumbnail_html
             "date_str": date_str,
             "total_sec": float(body_tot + intro_s),
             "intro_sec": float(intro_s),
+            "intro_end": float(intro_dur),
+            "outro_start": float(outro_start),
+            "timeline_slots": timeline_slots,
             "chapters": chapters,
             "sfx_schedule": sfx_schedule,
             "segments": segments,
@@ -408,25 +519,35 @@ def build_cinema_script_bundle(mode: str, payload: Dict[str, Any]) -> Tuple[Dict
         metrics = dict(payload.get("metrics") or {})
         peak_avg_disp = str(metrics.get("peak_move_avg_7d_display") or "+0.0%")
         sl_avg_disp = str(metrics.get("avg_sl_display") or "N/A (0 SL Hits)")
-        body_tot = MONDAY_BODY_SEC
+        intro_dur = 20.0
+        win_dur = 50.0
+        sl_dur = 45.0
+        outro_dur = 30.0
+        cur_t = intro_dur
         chapters = [
             {"t": 0.0, "label_en": "Cover · Monday Weekly Review"},
             {"t": round(intro_s, 1), "label_en": f"Previous Week ({date_str}) · Summary"},
-            {"t": round(intro_s + 20.0, 1), "label_en": f"TOP #1 {top2[0]['base_coin'] if len(top2)>0 else 'Leader 1'}"},
-            {"t": round(intro_s + 70.0, 1), "label_en": f"TOP #2 {top2[1]['base_coin'] if len(top2)>1 else 'Leader 2'}"},
-            {"t": round(intro_s + 120.0, 1), "label_en": f"Regret SL #1 {sl2[0]['base_coin'] if len(sl2)>0 else 'Review 1'}"},
-            {"t": round(intro_s + 165.0, 1), "label_en": f"Regret SL #2 {sl2[1]['base_coin'] if len(sl2)>1 else 'Review 2'}"},
-            {"t": round(intro_s + 210.0, 1), "label_en": "Weekly Scorecard & Next Week Focus"},
         ]
+        sl_summary_tts = (
+            f"and {len(sl2)} invalidation lessons"
+            if sl2
+            else "with zero stop-loss invalidations this week"
+        )
         segments.append({
             "key": "intro",
             "t0": round(intro_s + 0.9, 2),
             "t1": round(intro_s + 19.2, 2),
             "sub_en": f"Monday Weekly Review ({date_str}) · 7D Peak Avg {peak_avg_disp} · Avg SL {sl_avg_disp}",
-            "tts_en": f"Bullish Coin Scanner Monday Review for {date_str}. Seven-day peak move average came in at {peak_avg_disp}, with average invalidation at {sl_avg_disp}. Let's review our TOP 2 peak moves and 2 invalidation lessons.",
+            "tts_en": f"Bullish Coin Scanner Monday Review for {date_str}. Seven-day peak move average came in at {peak_avg_disp}, with average invalidation at {sl_avg_disp}. Let's review our TOP {len(top2)} peak moves {sl_summary_tts}.",
+            **_build_i18n_cinema_subs("mon_intro", date_str=date_str, peak_avg=peak_avg_disp, sl_avg=sl_avg_disp),
         })
         for idx, it in enumerate(top2):
-            t_b = intro_s + 20.0 + idx * 50.0
+            t_b = intro_s + cur_t
+            chapters.append({"t": round(t_b, 1), "label_en": f"TOP #{idx+1} {it['base_coin']} (+{it['peak_pct']:.1f}%)"})
+            timeline_slots.append({
+                "kind": "win", "itemIdx": idx, "chapId": f"top_{idx}",
+                "tStart": cur_t, "tEnd": cur_t + win_dur, "beforeDur": 10.0, "replayDur": 22.0,
+            })
             base, peak, hold = it["base_coin"], it["peak_pct"], it["hold_time"]
             sfx_schedule.append({"key": "whoosh", "at": round(t_b + 0.2, 2), "vol": 0.42})
             if it["r_stage"] >= 1:
@@ -442,6 +563,7 @@ def build_cinema_script_bundle(mode: str, payload: Dict[str, Any]) -> Tuple[Dict
                     "t1": round(t_b + 9.4, 2),
                     "sub_en": f"TOP #{idx+1} ${base} (+{peak:.1f}%) · Hold {hold} · Detection Reference",
                     "tts_en": f"Weekly Top {idx+1}: {base}, expanding plus {peak:.1f} percent over {hold}. Here is the original detection setup.",
+                    **_build_i18n_cinema_subs("mon_top_before", rank=idx + 1, base=base, peak=peak, hold=hold),
                 },
                 {
                     "key": f"mon_top_{idx}_replay",
@@ -449,6 +571,7 @@ def build_cinema_script_bundle(mode: str, payload: Dict[str, Any]) -> Tuple[Dict
                     "t1": round(t_b + 31.4, 2),
                     "sub_en": f"${base} Live Candle Replay · Clearing Resistance to +{peak:.1f}% Peak",
                     "tts_en": f"Replaying {base} live candles as price clears resistance zones up to plus {peak:.1f} percent peak.",
+                    **_build_i18n_cinema_subs("mon_top_replay", base=base, peak=peak),
                 },
                 {
                     "key": f"mon_top_{idx}_reveal",
@@ -456,10 +579,18 @@ def build_cinema_script_bundle(mode: str, payload: Dict[str, Any]) -> Tuple[Dict
                     "t1": round(t_b + 49.4, 2),
                     "sub_en": f"${base} Confluence: {it['track_short']} · Peak +{peak:.1f}% · Hold {hold}",
                     "tts_en": f"Key structure behind {base}: {it['track_short']} with clean macro regime alignment.",
+                    **_build_i18n_cinema_subs("mon_top_reveal", base=base, peak=peak, hold=hold, tag=it["track_short"]),
                 },
             ])
+            cur_t += win_dur
+
         for idx, it in enumerate(sl2):
-            t_b = intro_s + 120.0 + idx * 45.0
+            t_b = intro_s + cur_t
+            chapters.append({"t": round(t_b, 1), "label_en": f"Regret SL #{idx+1} {it['base_coin']} ({it['sl_pct']:.1f}%)"})
+            timeline_slots.append({
+                "kind": "sl", "itemIdx": len(top2) + idx, "chapId": f"sl_{idx}",
+                "tStart": cur_t, "tEnd": cur_t + sl_dur, "beforeDur": 0.0, "replayDur": 22.0,
+            })
             base, sl_p, mfe, post_hi = it["base_coin"], it["sl_pct"], it["peak_pct"], it["post_high_pct"]
             sfx_schedule.extend([
                 {"key": "whoosh", "at": round(t_b + 0.2, 2), "vol": 0.42},
@@ -472,6 +603,7 @@ def build_cinema_script_bundle(mode: str, payload: Dict[str, Any]) -> Tuple[Dict
                     "t1": round(t_b + 21.4, 2),
                     "sub_en": f"Regret SL #{idx+1} ${base} · +{mfe:.1f}% Peak → {sl_p:.1f}% SL → 24H Post +{post_hi:.1f}%",
                     "tts_en": f"Invalidation review {idx+1}: {base}, invalidated at {sl_p:.1f} percent after touching plus {mfe:.1f} percent, followed by a 24-hour post-stop path of plus {post_hi:.1f} percent.",
+                    **_build_i18n_cinema_subs("mon_sl_replay", rank=idx + 1, base=base, sl_p=sl_p, mfe=mfe, post_hi=post_hi),
                 },
                 {
                     "key": f"mon_missed_{idx}_card",
@@ -479,20 +611,30 @@ def build_cinema_script_bundle(mode: str, payload: Dict[str, Any]) -> Tuple[Dict
                     "t1": round(t_b + 44.2, 2),
                     "sub_en": f"{it['autopsy_type']} · {it['lesson_en']}",
                     "tts_en": f"Review takeaway for {base}: {it['autopsy_type']}. {it['lesson_en']}",
+                    **_build_i18n_cinema_subs("mon_sl_card", base=base),
                 },
             ])
+            cur_t += sl_dur
+
+        outro_start = cur_t
+        body_tot = outro_start + outro_dur
+        chapters.append({"t": round(intro_s + outro_start, 1), "label_en": "Weekly Scorecard & Next Week Focus"})
         segments.append({
             "key": "outro",
-            "t0": round(intro_s + 210.8, 2),
+            "t0": round(intro_s + outro_start + 0.8, 2),
             "t1": round(intro_s + body_tot - 1.0, 2),
             "sub_en": f"Monday Weekly Review Complete · Follow {WATERMARK_HANDLE}",
             "tts_en": "That concludes our Monday weekly scorecard across Binance and Bybit Exclusive. Follow B C S Bull Engine for the week ahead.",
+            **_build_i18n_cinema_subs("mon_outro"),
         })
         bundle = {
             "mode": "monday",
             "date_str": date_str,
             "total_sec": float(body_tot + intro_s),
             "intro_sec": float(intro_s),
+            "intro_end": float(intro_dur),
+            "outro_start": float(outro_start),
+            "timeline_slots": timeline_slots,
             "chapters": chapters,
             "sfx_schedule": sfx_schedule,
             "segments": segments,
@@ -504,6 +646,9 @@ def build_cinema_script_bundle(mode: str, payload: Dict[str, Any]) -> Tuple[Dict
     for sg in segments:
         assert_cinema_compliant(sg["sub_en"])
         assert_cinema_compliant(sg["tts_en"])
+        for loc_k in ("sub_es", "sub_pt_br", "sub_ja"):
+            if sg.get(loc_k):
+                assert_cinema_compliant(sg[loc_k])
         sg["sub_ko_jp"] = sg["sub_en"]
         sg["ko_meaning"] = sg["sub_en"]
     return bundle, items
@@ -668,6 +813,9 @@ def render_cinema_report_html(bundle: Dict[str, Any], items: List[Dict[str, Any]
         "dateStr": bundle["date_str"],
         "totalSec": total_sec,
         "introSec": float(bundle["intro_sec"]),
+        "introEnd": float(bundle.get("intro_end") or (15.0 if mode == "top3" else 20.0)),
+        "outroStart": float(bundle.get("outro_start") or (255.0 if mode == "top3" else 210.0)),
+        "slots": list(bundle.get("timeline_slots") or []),
         "fps": REPORT_IN_FPS,
         "items": js_items,
         "segments": segs_ui,
@@ -974,18 +1122,22 @@ window.__renderFrame = function(frameIdx){{
   let sub=CFG.defaultSub; for(const sg of CFG.segments){{ if(tAbs>=sg.t0 && tAbs<=sg.t1){{ sub=sg.sub; break; }} }}
   document.getElementById('sub-box').textContent=sub;
   document.getElementById('clock-lbl').textContent=fmtClock(tAbs)+' / '+fmtClock(CFG.totalSec);
-  const isTop4=(CFG.mode==='top3'), introEnd=isTop4?15:20, outroStart=isTop4?255:210;
+  const introEnd=Number(CFG.introEnd||15), outroStart=Number(CFG.outroStart||210);
   if(t<introEnd) return showFullscreen('intro',t);
-  if(t>=outroStart) return showFullscreen('outro',t);
+  if(t>=outroStart || !CFG.slots || CFG.slots.length===0) return showFullscreen('outro',t);
   document.getElementById('fullscreen-scene').style.display='none';
   document.getElementById('cinema-sub-wrap').classList.remove('fs-center');
 
-  const wins=CFG.items.filter(x=>!x.isMissed), miss=CFG.items.filter(x=>x.isMissed);
-  const wPool=wins.length?wins:CFG.items, mPool=miss.length?miss:CFG.items;
-  let it=CFG.items[0], localT=0, phase='replay', prog=1, isM=false, chapId='intro';
-  if(isTop4){{ const i=Math.min(wPool.length-1,Math.floor((t-15)/60)); it=wPool[i]; chapId='coin_'+i; localT=(t-15)-i*60; phase=localT<10?'before':(localT<38?'replay':'reveal'); prog=phase==='before'?0:(phase==='replay'?Math.min(1,(localT-10)/28):1); }}
-  else if(t<120){{ const i=Math.min(wPool.length-1,Math.floor((t-20)/50)); it=wPool[i]; chapId='top_'+i; localT=(t-20)-i*50; phase=localT<10?'before':(localT<32?'replay':'reveal'); prog=phase==='before'?0:(phase==='replay'?Math.min(1,(localT-10)/22):1); }}
-  else {{ const i=Math.min(mPool.length-1,Math.floor((t-120)/45)); it=mPool[i]; chapId='sl_'+i; isM=true; localT=(t-120)-i*45; phase=localT<22?'replay':'lesson'; prog=phase==='replay'?Math.min(1,localT/22):1; }}
+  let slot=CFG.slots[CFG.slots.length-1];
+  for(const s of CFG.slots){{ if(t>=s.tStart && t<s.tEnd){{ slot=s; break; }} }}
+  const it=CFG.items[Math.min(CFG.items.length-1, Math.max(0, slot.itemIdx||0))];
+  const isM=(slot.kind==='sl');
+  const chapId=slot.chapId||'intro';
+  const localT=Math.max(0, t-slot.tStart);
+  const bDur=Number(slot.beforeDur||0), rDur=Math.max(1, Number(slot.replayDur||22));
+  let phase='replay', prog=1;
+  if(isM){{ phase=localT<rDur?'replay':'lesson'; prog=phase==='replay'?Math.min(1,localT/rDur):1; }}
+  else {{ phase=localT<bDur?'before':(localT<(bDur+rDur)?'replay':'reveal'); prog=phase==='before'?0:(phase==='replay'?Math.min(1,(localT-bDur)/rDur):1); }}
   syncChapBar(chapId);
 
   loadCoin(it);
@@ -1117,7 +1269,9 @@ def render_cinema_mp4_and_thumb(bundle: Dict[str, Any], items: List[Dict[str, An
             for s in bundle["sfx_schedule"]
             if s.get("key") in sfx_pack
         ]
-        render_bgm_sfx_bed(bed_wav, total_sec, sfx_tracks, bgm_wav=sfx_pack.get("bgm"), bgm_vol=0.14)
+        ok_bed, err_bed = render_bgm_sfx_bed(bed_wav, total_sec, sfx_tracks, bgm_wav=sfx_pack.get("bgm"), bgm_vol=0.14)
+        if not ok_bed:
+            raise RuntimeError(f"Cinema audio bed failed: {err_bed}")
 
         def _synth(idx_sg):
             idx_i, sg_i = idx_sg
@@ -1135,7 +1289,9 @@ def render_cinema_mp4_and_thumb(bundle: Dict[str, Any], items: List[Dict[str, An
                     tts_tracks.append((mp3_p, t0_v, 1.0))
 
         master_mp3 = os.path.join(tmpdir, "master_en.mp3")
-        mix_bed_with_tts_track(bed_wav, tts_tracks, total_sec, master_mp3, codec="mp3", bitrate="128k")
+        ok_mix, err_mix = mix_bed_with_tts_track(bed_wav, tts_tracks, total_sec, master_mp3, codec="mp3", bitrate="128k")
+        if not ok_mix:
+            raise RuntimeError(f"Cinema audio mix failed: {err_mix}")
 
         html_doc = render_cinema_report_html(bundle, items)
         html_path = os.path.join(tmpdir, f"{prefix}.html")
@@ -1145,9 +1301,11 @@ def render_cinema_mp4_and_thumb(bundle: Dict[str, Any], items: List[Dict[str, An
         os.makedirs(frame_dir, exist_ok=True)
         total_frames = int(round(total_sec * REPORT_IN_FPS))
         intro_frames = max(0, min(total_frames - 1, int(round(float(bundle["intro_sec"]) * REPORT_IN_FPS))))
-        if intro_frames > 0 and os.path.exists(intro_jpg):
+        if intro_frames > 0 and os.path.exists(intro_jpg) and os.path.getsize(intro_jpg) > 1024:
             for fi in range(intro_frames):
                 shutil.copyfile(intro_jpg, os.path.join(frame_dir, f"rf_{fi:04d}.jpg"))
+        else:
+            intro_frames = 0
 
         from playwright.sync_api import sync_playwright
 
@@ -1200,10 +1358,22 @@ def _upload_cinema_report_to_youtube(
     raw_meta = build_report_youtube_meta_dict(bundle, mode=bundle["mode"], langs=["en"] + list(active_locs))
     clean_meta = {}
     for lc, blk in raw_meta.items():
+        clean_desc = (
+            relabel_non_advisory_copy(blk.get("description", ""))
+            .replace("x.com/BCS_scanner", "t.me/bcs_scn_247")
+            .replace("#Bybit", "#Crypto")
+            .replace("Bybit", "Crypto")
+        )
+        clean_tags = [
+            relabel_non_advisory_copy(str(t)).replace("Bybit", "Crypto")
+            for t in (blk.get("tags") or [])
+            if str(t).strip()
+        ]
         clean_meta[lc] = {
             **blk,
             "title": relabel_non_advisory_copy(blk.get("title", "")).replace("Bybit", "Crypto"),
-            "description": relabel_non_advisory_copy(blk.get("description", "")).replace("x.com/BCS_scanner", "t.me/bcs_scn_247"),
+            "description": clean_desc,
+            "tags": clean_tags,
         }
     mla_res = build_report_mla_pack(
         bundle,
@@ -1289,32 +1459,35 @@ def run_cinema_report(payload_path: str, mode: str) -> Dict[str, Any]:
 
     free_text_sent = False
     if m == "monday":
-        import requests as _req
+        try:
+            import requests as _req
 
-        bot_user = str(os.getenv("BOT_USERNAME") or "").lstrip("@").strip()
-        free_ch_id = str(os.getenv("FREE_CHANNEL_ID") or "").strip()
-        if token and free_ch_id:
-            caption, reply_markup = build_weekly_review_caption(
-                payload.get("metrics") or {},
-                payload.get("top2") or [],
-                payload.get("sl2") or [],
-                bot_username=bot_user,
-                date_label=str(payload.get("date_str") or ""),
-            )
-            resp_free = _req.post(
-                f"https://api.telegram.org/bot{token}/sendMessage",
-                json={
-                    "chat_id": free_ch_id,
-                    "text": caption,
-                    "parse_mode": "HTML",
-                    "protect_content": True,
-                    "disable_web_page_preview": True,
-                    "disable_notification": False,
-                    "reply_markup": reply_markup,
-                },
-                timeout=15,
-            )
-            free_text_sent = resp_free.status_code == 200
+            bot_user = str(os.getenv("BOT_USERNAME") or "").lstrip("@").strip()
+            free_ch_id = str(os.getenv("FREE_CHANNEL_ID") or "").strip()
+            if token and free_ch_id:
+                caption, reply_markup = build_weekly_review_caption(
+                    payload.get("metrics") or {},
+                    payload.get("top2") or [],
+                    payload.get("sl2") or [],
+                    bot_username=bot_user,
+                    date_label=str(payload.get("date_str") or ""),
+                )
+                resp_free = _req.post(
+                    f"https://api.telegram.org/bot{token}/sendMessage",
+                    json={
+                        "chat_id": free_ch_id,
+                        "text": caption,
+                        "parse_mode": "HTML",
+                        "protect_content": True,
+                        "disable_web_page_preview": True,
+                        "disable_notification": False,
+                        "reply_markup": reply_markup,
+                    },
+                    timeout=15,
+                )
+                free_text_sent = resp_free.status_code == 200
+        except Exception as free_exc:
+            print(f"[cinema_report_engine] Monday Free Channel non-fatal error: {free_exc}")
 
     return {
         "ok": True,

@@ -579,7 +579,48 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
         )
         self.assertIn("selected Short-Term highlights only", yt_pack_meta["en"]["description"])
         self.assertIn("12h+ Delayed Archive", yt_pack_meta["es"]["description"])
+        self.assertNotIn("#Bybit", yt_pack_meta["es"]["description"])
+        self.assertNotIn("Detecciones en Vivo", yt_pack_meta["es"]["title"])
         self.assertIsNone(tp_re.search(yt_pack_meta["en"]["description"]))
+
+        # 6) Public-repo IP & security audit: ZERO secret strategy specs in post_templates.py / video_signal.py,
+        #    ZERO TARGET/TRACK ENGINE in video_assets_3d nodes, 0-SL Monday dynamic timeline + localized ES/PT/JA SRTs,
+        #    and local LightweightCharts bundle present!
+        import video_assets_3d as va3
+        import video_signal as vs_mod
+
+        root_dir = Path(__file__).resolve().parent.parent
+        self.assertTrue((root_dir / "assets" / "lightweight-charts.standalone.production.js").exists())
+        self.assertIn("lightweight-charts.standalone.production.js", vs_mod._get_lw_charts_script_tags())
+
+        pt_src = (root_dir / "post_templates.py").read_text(encoding="utf-8")
+        for leaked in ("TRACK_A", "TRACK_C", "TRACK_D", "TTM Squeeze", "고래우위", "oi_mc_pct", "trail_drop_pct", "RUMBLE_DISCLAIMER"):
+            self.assertNotIn(leaked, pt_src, f"Strategy IP leaked in public post_templates.py: {leaked}")
+
+        nodes = va3.build_coin_real_agent_nodes({"symbol": "AEROUSDT", "price": 1.0, "sl_pct": 6})
+        node_names = [n["name"] for n in nodes]
+        self.assertNotIn("TARGET / SL", node_names)
+        self.assertNotIn("TRACK ENGINE", node_names)
+        self.assertIn("BULL ENGINE", node_names)
+
+        # 0-SL Monday week: dynamic timeline has ONLY 2 win slots (ZERO fake SL slots, ZERO painting winners red!)
+        mon_zero_sl = {
+            "date_str": "2026-12-21 ~ 2026-12-27",
+            "metrics": {"peak_move_avg_7d_display": "+24.0%", "avg_sl_display": "N/A (0 SL Hits)"},
+            "top2": mon_pl["top2"],
+            "sl2": [],
+        }
+        with mock.patch.dict(os.environ, {"BCS_OFFLINE_TEST": "1"}, clear=False):
+            b_z, it_z = cre.build_cinema_script_bundle("monday", mon_zero_sl)
+            h_z = cre.render_cinema_report_html(b_z, it_z)
+        self.assertEqual(len(b_z["timeline_slots"]), 2)
+        self.assertTrue(all(s["kind"] == "win" for s in b_z["timeline_slots"]))
+        self.assertAlmostEqual(b_z["outro_start"], 120.0)  # 20 intro + 2*50 win = 120s (zero 90s silent gap!)
+        self.assertNotIn("mPool", h_z)
+        # Localized ES / PT-BR / JA captions are genuinely translated (NOT identical to English!)
+        self.assertNotEqual(b_z["segments"][0]["sub_es"], b_z["segments"][0]["sub_en"])
+        self.assertNotEqual(b_z["segments"][0]["sub_pt_br"], b_z["segments"][0]["sub_en"])
+        self.assertNotEqual(b_z["segments"][0]["sub_ja"], b_z["segments"][0]["sub_en"])
 
 
 if __name__ == "__main__":

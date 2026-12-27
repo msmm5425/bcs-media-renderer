@@ -516,7 +516,7 @@ def encode_16x9_mp4_with_audio(
                 "-i", audio_path,
                 *v_filter_args, *v_flags,
                 "-map", "0:v:0", "-map", "1:a:0",
-                "-c:a", "aac", "-b:a", str(ab_v), "-ar", "48000",
+                "-c:a", "aac", "-b:a", str(ab_v), "-ar", "48000", "-ac", "2",
                 "-t", f"{safe_sec:.6f}",
                 out_mp4,
             ]
@@ -527,7 +527,7 @@ def encode_16x9_mp4_with_audio(
                 "-framerate", str(int(in_fps)), "-i", img_pattern,
                 *v_filter_args, *v_flags,
                 "-map", "1:v:0", "-map", "0:a:0",
-                "-c:a", "aac", "-b:a", str(ab_v), "-ar", "48000",
+                "-c:a", "aac", "-b:a", str(ab_v), "-ar", "48000", "-ac", "2",
                 "-t", f"{safe_sec:.6f}",
                 out_mp4,
             ]

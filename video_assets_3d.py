@@ -329,28 +329,33 @@ def build_coin_real_agent_nodes(coin, is_profit=False, tp3_pct=22.0, sl_pct=6, r
     vol_m = max(0.0, to_float(coin.get("vol_mult"), 2.4))
     chg24 = to_float(coin.get("change_24h"), 0.0)
     btc1h = to_float(coin.get("btc_1h_pct"), 0.0)
-    tk = str(coin.get("track_type") or "TRACK_A").upper().replace("_", " ")
-    is_long = bool(coin.get("is_long_term") or coin.get("track_type") == "TRACK_D")
+    is_long = bool(coin.get("is_long_term"))
 
     oi_val_str = f"{oi_r:.0f}% (${oi_m:.1f}M)" if oi_m > 0 else (f"{oi_r:.0f}%" if oi_r > 0 else "ACCUM ✓")
     turn_val_str = f"${turn_m:.1f}M" if turn_m > 0 else "VERIFIED ✓"
     btc_regime_lbl = "OPEN" if btc1h > -1.0 else "HEDGE"
-    btc_val_str = f"{btc_regime_lbl} ({btc1h:+.2f}%)"
-    target_name = "FINAL RETURN" if is_profit else "TARGET / SL"
-    target_val = f"+{real_pct:.2f}% ✓" if is_profit else f"+{tp3_pct:g}% / -{sl_pct}%"
-    target_pct_bar = min(100, int(max(35, real_pct * 2.5 if is_profit else tp3_pct * 2.2)))
+    btc_val_str = f"{btc_regime_lbl} ({btc1h:+.2f}%)" if coin.get("btc_1h_pct") is not None else "VERIFIED ✓"
+    target_name = "PEAK MOVE" if is_profit else "R1–R5 / SL"
+    target_val = f"+{real_pct:.2f}% ✓" if is_profit else f"SL -{sl_pct}%"
+    target_pct_bar = min(100, int(max(35, real_pct * 2.5 if is_profit else 78)))
+    rsi_val_str = f"{rsi6:.1f}" if coin.get("rsi6_15m") is not None else "LOCKED ✓"
+    vol_val_str = f"{vol_m:.2f}x" if coin.get("vol_mult") is not None else "SURGE ✓"
+    chg_val_str = f"{chg24:+.2f}%" if coin.get("change_24h") is not None else "ACTIVE ✓"
+    fund_val_str = f"{fund:+.4f}%" if coin.get("funding_pct") is not None else "NEUTRAL ✓"
+    score_val_str = f"{score} / 100" if coin.get("score") is not None else "VERIFIED ✓"
+    engine_val_str = "SWING HTF" if is_long else "SHORT-TERM"
 
-    # 960x820 차트 박스 기준 좌/우 5개씩 정밀 아치 배치
+    # 960x820 차트 박스 기준 좌/우 5개씩 정밀 아치 배치 (제로-TP · 제로-Track)
     raw_nodes = [
-        {"side": "L", "x": 124, "y": 200, "name": "AI SCORE",     "val": f"{score} / 100",       "bar": min(100, max(0, score)),                                     "col": "#00ff9d"},
+        {"side": "L", "x": 124, "y": 200, "name": "CONFLUENCE",   "val": score_val_str,          "bar": min(100, max(0, score)),                                     "col": "#00ff9d"},
         {"side": "L", "x": 110, "y": 314, "name": "OI / VOL",     "val": oi_val_str,             "bar": int(np.clip(oi_r * 1.6, 38, 98)),                          "col": "#00e5ff"},
         {"side": "L", "x": 106, "y": 428, "name": "24H VOLUME",   "val": turn_val_str,           "bar": int(np.clip(38 + math.log1p(max(0.0, turn_m)) * 14, 42, 96)), "col": "#38bdf8"},
-        {"side": "L", "x": 110, "y": 542, "name": "FUNDING RATE", "val": f"{fund:+.4f}%",        "bar": int(np.clip(68 - fund * 1200, 32, 95)),                    "col": "#f472b6"},
-        {"side": "L", "x": 124, "y": 656, "name": "BTC 1H GATE",  "val": btc_val_str,            "bar": int(np.clip(72 + btc1h * 18, 35, 96)),                     "col": "#06d6a0"},
-        {"side": "R", "x": 836, "y": 200, "name": "15M RSI (6)",  "val": f"{rsi6:.1f}",          "bar": int(np.clip(rsi6, 20, 92)),                                "col": "#a78bfa"},
-        {"side": "R", "x": 850, "y": 314, "name": "VOL SURGE",    "val": f"{vol_m:.2f}x",        "bar": int(np.clip(vol_m * 24, 38, 98)),                          "col": "#00e5ff"},
-        {"side": "R", "x": 854, "y": 428, "name": "24H CHANGE",   "val": f"{chg24:+.2f}%",       "bar": int(np.clip(50 + chg24 * 2.2, 25, 96)),                    "col": "#00ff9d"},
-        {"side": "R", "x": 850, "y": 542, "name": "TRACK ENGINE", "val": f"{tk} {'(LT)' if is_long else ''}".strip(), "bar": 88,                                       "col": "#60a5fa"},
+        {"side": "L", "x": 110, "y": 542, "name": "FUNDING RATE", "val": fund_val_str,           "bar": int(np.clip(68 - fund * 1200, 32, 95)),                    "col": "#f472b6"},
+        {"side": "L", "x": 124, "y": 656, "name": "BTC MACRO",    "val": btc_val_str,            "bar": int(np.clip(72 + btc1h * 18, 35, 96)),                     "col": "#06d6a0"},
+        {"side": "R", "x": 836, "y": 200, "name": "15M MOMENTUM", "val": rsi_val_str,            "bar": int(np.clip(rsi6, 20, 92)),                                "col": "#a78bfa"},
+        {"side": "R", "x": 850, "y": 314, "name": "VOL SURGE",    "val": vol_val_str,            "bar": int(np.clip(vol_m * 24, 38, 98)),                          "col": "#00e5ff"},
+        {"side": "R", "x": 854, "y": 428, "name": "24H FLOW",     "val": chg_val_str,            "bar": int(np.clip(50 + chg24 * 2.2, 25, 96)),                    "col": "#00ff9d"},
+        {"side": "R", "x": 850, "y": 542, "name": "BULL ENGINE",  "val": engine_val_str,         "bar": 88,                                                            "col": "#60a5fa"},
         {"side": "R", "x": 836, "y": 656, "name": target_name,    "val": target_val,             "bar": target_pct_bar,                                              "col": "#ffd166"},
     ]
 

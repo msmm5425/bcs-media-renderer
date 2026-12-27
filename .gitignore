@@ -9,4 +9,5 @@ audio_recipes/
 mla_outputs/
 state/
 queue/
+data/
 .env

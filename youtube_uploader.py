@@ -235,7 +235,7 @@ def sanitize_youtube_tags(tags: list[str] | tuple[str, ...] | None, max_total_ch
     seen: set[str] = set()
     used_chars = 0
     for raw_t in (tags or []):
-        t = _strip_angle_and_ctrl(str(raw_t or ""), keep_newlines=False).replace(",", " ").strip()
+        t = _strip_tp_terminology(_strip_angle_and_ctrl(str(raw_t or ""), keep_newlines=False).replace(",", " ").strip())
         if not t:
             continue
         if contains_hangul(t):
@@ -468,7 +468,18 @@ def build_youtube_service():
         client_secret=client_secret,
         scopes=list(YT_OAUTH_SCOPES),
     )
-    creds.refresh(Request())
+    last_refresh_exc: Optional[Exception] = None
+    for attempt in range(3):
+        try:
+            creds.refresh(Request())
+            last_refresh_exc = None
+            break
+        except Exception as exc_r:
+            last_refresh_exc = exc_r
+            if attempt < 2:
+                time.sleep(2.0 * (attempt + 1))
+    if last_refresh_exc is not None:
+        raise last_refresh_exc
     service = build("youtube", "v3", credentials=creds, cache_discovery=False)
     return service, creds
 
@@ -948,21 +959,23 @@ def upload_from_meta_json(
         # ---------------------------------------------------------------------
         # Step 4: 텔레그램 결과 보고
         # ---------------------------------------------------------------------
+        import html as _html
+
         loc_str = ", ".join(registered_locales) if registered_locales else "없음"
         cap_str = ", ".join(captions_ok) if captions_ok else "없음"
         warn_line = ""
         if captions_fail:
-            warn_line += f"\n• ⚠️ 미등록 자막: {', '.join(captions_fail)}"
+            warn_line += f"\n• ⚠️ 미등록 자막: {_html.escape(', '.join(captions_fail))}"
         if result["warnings"]:
-            warn_line += f"\n• ⚠️ 참고 경고: {'; '.join(result['warnings'][:3])}"
+            warn_line += f"\n• ⚠️ 참고 경고: {_html.escape('; '.join(result['warnings'][:3]))}"
         disp_sym_done = "BCS_TOP4" if str(symbol).strip().upper() == "BCS_TOP3" else symbol
         report_html = (
-            f"✅ <b>[YouTube API 자동 업로드 완료 · {disp_sym_done}]</b>\n"
-            f"• 영상 URL: {result['video_url']}\n"
-            f"• 공개 상태: <code>{privacy_status}</code> | 썸네일: {'등록' if result['thumbnail_set'] else '미등록'}\n"
-            f"• 스튜디오 언어/자동더빙 검토(한국어 미게시 확인): {result['studio_translations_url']}\n"
-            f"• 제목·설명 현지화 ({len(registered_locales)}개국 [{locale_mode}]): {loc_str}\n"
-            f"• 자막(.srt) 등록 ({len(captions_ok)}개국): {cap_str}\n"
+            f"✅ <b>[YouTube API 자동 업로드 완료 · {_html.escape(str(disp_sym_done))}]</b>\n"
+            f"• 영상 URL: {_html.escape(str(result['video_url']))}\n"
+            f"• 공개 상태: <code>{_html.escape(str(privacy_status))}</code> | 썸네일: {'등록' if result['thumbnail_set'] else '미등록'}\n"
+            f"• 스튜디오 언어/자동더빙 검토(한국어 미게시 확인): {_html.escape(str(result['studio_translations_url']))}\n"
+            f"• 제목·설명 현지화 ({len(registered_locales)}개국 [{_html.escape(str(locale_mode))}]): {_html.escape(loc_str)}\n"
+            f"• 자막(.srt) 등록 ({len(captions_ok)}개국): {_html.escape(cap_str)}\n"
             f"• 금일(PT {q_state['pt_date']}) 누적: 전체 {q_state['uploads']}/{max_uploads}편 (포착 합본 {q_state['capture_uploads']}/{max_capture_uploads}편) · 공용 풀 {q_state['general_units']}/{YT_GENERAL_DAILY_POOL}유닛"
             f"{warn_line}"
         )
@@ -970,6 +983,8 @@ def upload_from_meta_json(
         return result
 
     except Exception as exc:
+        import html as _html
+
         safe_err = sanitize_log(exc, extra_secrets)
         result["ok"] = False
         result["fallback"] = True
@@ -977,7 +992,7 @@ def upload_from_meta_json(
         print(f"[YouTube API 업로드 실패 -> 폴백] {safe_err}")
         _send_yt_telegram_report(
             f"⚠️ <b>[YouTube API 자동 업로드 실패 · 수동 폴백 전환]</b>\n"
-            f"• 사유: <code>{safe_err[:220]}</code>\n"
+            f"• 사유: <code>{_html.escape(safe_err[:220])}</code>\n"
             f"• 기존 텔레그램/지메일 수동 패키지로 안전 계속 진행합니다.",
             notif_mod=notif_mod,
         )

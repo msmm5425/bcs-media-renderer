@@ -232,8 +232,9 @@ def fetch_coin_meta(symbol, bybit_fallback=None, cache_file=META_CACHE_FILE, tim
         cg = None
 
     bybit_live = {}
-    if not fb or to_float(fb.get("turnover_m"), 0.0) <= 0:
-        bybit_live = _fetch_bybit_public_ticker(sym_u, timeout_sec=timeout_sec)
+    if str(os.getenv("BCS_NO_EXCHANGE_API") or "").strip().lower() not in ("1", "true", "yes"):
+        if not fb or to_float(fb.get("turnover_m"), 0.0) <= 0:
+            bybit_live = _fetch_bybit_public_ticker(sym_u, timeout_sec=timeout_sec)
 
     fb_mc = to_float(fb.get("market_cap"), 0.0) or (to_float(fb.get("market_cap_m"), 0.0) * 1e6)
     fb_vol = to_float(fb.get("volume_24h"), 0.0) or (to_float(fb.get("turnover_m"), 0.0) * 1e6) or to_float(bybit_live.get("volume_24h"), 0.0)

@@ -51,12 +51,12 @@ jobs:
             playwright install --with-deps chromium
           else
             playwright install-deps chromium
-            playwright install chromium
           fi
 
-      - name: Ensure ffmpeg & fonts
+      - name: Ensure ffmpeg & Noto fonts
         run: |
-          which ffmpeg >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core)
+          which ffmpeg >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          fc-list | grep -qi "Noto" || (sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-core fonts-noto-cjk)
 
       - name: Restore & persist YouTube daily quota / dedup state
         uses: actions/cache@v4
@@ -90,6 +90,7 @@ jobs:
           FREE_CHANNEL_ID: ${{ secrets.FREE_CHANNEL_ID }}
           FREE_CHANNEL_URL: ${{ vars.FREE_CHANNEL_URL }}
           BOT_USERNAME: ${{ vars.BOT_USERNAME }}
+          BCS_NO_EXCHANGE_API: "1"
           YT_AUTO_UPLOAD_ENABLED: ${{ vars.YT_AUTO_UPLOAD_ENABLED || 'false' }}
           YT_PRIVACY_STATUS: ${{ vars.YT_PRIVACY_STATUS || 'public' }}
           YT_LOCALE_MODE: ${{ vars.YT_LOCALE_MODE || 'growth' }}
@@ -100,4 +101,4 @@ jobs:
 
       - name: Cleanup ephemeral payload & temporary artifacts
         if: always()
-        run: rm -rf /tmp/bcs_weekly_payload.json tmp_videos tmp_charts output
+        run: rm -rf /tmp/bcs_weekly_payload.json tmp_videos tmp_charts output data

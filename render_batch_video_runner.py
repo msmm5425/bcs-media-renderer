@@ -115,8 +115,49 @@ def _resample_ohlcv_df(df: pd.DataFrame, bucket_ms: int) -> pd.DataFrame:
     return agg
 
 
+def _is_already_uniform_1080p_stream(mp4_path: str) -> bool:
+    """Fast-path probe: avoid redundant 1080p libx264 re-encoding when clip already matches uniform concat params."""
+    if not shutil.which("ffprobe") or not mp4_path or not os.path.exists(mp4_path):
+        return False
+    try:
+        r = subprocess.run(
+            [
+                "ffprobe", "-v", "error", "-print_format", "json",
+                "-show_streams", mp4_path,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        if r.returncode != 0:
+            return False
+        streams = (json.loads(r.stdout or "{}") or {}).get("streams") or []
+        v = next((s for s in streams if s.get("codec_type") == "video"), None)
+        a = next((s for s in streams if s.get("codec_type") == "audio"), None)
+        if not v or not a:
+            return False
+        return (
+            str(v.get("codec_name") or "").lower() == "h264"
+            and int(v.get("width") or 0) == 1920
+            and int(v.get("height") or 0) == 1080
+            and str(v.get("pix_fmt") or "").lower() == "yuv420p"
+            and str(v.get("r_frame_rate") or "") in ("30/1", "30")
+            and str(a.get("codec_name") or "").lower() == "aac"
+            and int(a.get("sample_rate") or 0) == 48000
+            and int(a.get("channels") or 0) == 2
+        )
+    except Exception:
+        return False
+
+
 def normalize_clip_stream_uniform(in_mp4: str, out_mp4: str) -> Tuple[bool, str]:
-    """Ensure identical codec parameters (1920x1080, 30fps, libx264 yuv420p, aac 44100Hz stereo) for lossless -c copy."""
+    """Ensure identical codec parameters (1920x1080, 30fps, libx264 yuv420p, aac 48000Hz stereo) for lossless -c copy."""
+    if _is_already_uniform_1080p_stream(in_mp4):
+        try:
+            shutil.copyfile(in_mp4, out_mp4)
+            return True, ""
+        except Exception:
+            pass
     if not shutil.which("ffmpeg"):
         return False, "ffmpeg_not_installed"
     cmd = [
@@ -125,7 +166,7 @@ def normalize_clip_stream_uniform(in_mp4: str, out_mp4: str) -> Tuple[bool, str]
         "-vf", "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
         "-pix_fmt", "yuv420p", "-r", "30",
-        "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
+        "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2",
         "-movflags", "+faststart",
         out_mp4,
     ]
@@ -394,7 +435,10 @@ def render_batch_from_payload(payload_path: str) -> Dict[str, Any]:
     """
     import api as _api_mod
     import video_signal as _vs_mod
+    import video_signal_v2 as _v2_mod
     from video_signal_v2 import generate_signal_chart_video_bytes_v2
+
+    os.environ["BCS_NO_EXCHANGE_API"] = "1"
 
     with open(payload_path, "r", encoding="utf-8") as f:
         payload = json.load(f)
@@ -453,6 +497,8 @@ def render_batch_from_payload(payload_path: str) -> Dict[str, Any]:
     _api_mod.fetch_binance_klines_direct = _bundled_klines
     _vs_mod.fetch_exact_bybit_klines = _bundled_klines
     _vs_mod._load_signal_chart_df = _bundled_load_df
+    _v2_mod.fetch_exact_bybit_klines = _bundled_klines
+    _v2_mod._load_signal_chart_df = _bundled_load_df
 
     uniform_clips: List[str] = []
     seg_specs: List[Tuple[str, float]] = []
