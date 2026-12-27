@@ -40,7 +40,11 @@ from copy_master import (
     write_youtube_meta_i18n_json,
     yt_bcp47_to_internal_key,
 )
-from mla_audio_builder import build_srt_text_from_segments
+from mla_audio_builder import (
+    build_srt_text_from_segments,
+    render_capture_pack_thumbnail_html,
+    render_thumbnail_png_from_html,
+)
 from post_templates import build_x_intent_reply_markup
 from video_assets_3d import probe_audio_duration_sec
 from youtube_capture_batch import (
@@ -453,6 +457,7 @@ def render_batch_from_payload(payload_path: str) -> Dict[str, Any]:
     seg_specs: List[Tuple[str, float]] = []
     seg_srts: Dict[str, List[Tuple[str, float]]] = {bcp: [] for bcp in YT_SUBTITLE_LOCALES}
     pack_meta_items: List[Dict[str, Any]] = []
+    thumb_pack_items: List[Dict[str, Any]] = []
     lead_thumb_path = ""
 
     for idx, it in enumerate(items, start=1):
@@ -501,6 +506,15 @@ def render_batch_from_payload(payload_path: str) -> Dict[str, Any]:
             lead_thumb_path = os.path.join(TMP_CHARTS_DIR, "batch_thumb.png")
             Path(lead_thumb_path).write_bytes(v2_out["thumb_bytes"])
 
+        thumb_pack_items.append({
+            "symbol": sym,
+            "base_coin": base,
+            "exchange": str(it.get("exchange") or "BINANCE").upper(),
+            "sector": str((v2_out.get("coin_meta") or {}).get("sector") or "Perpetual Altcoin"),
+            "display_tps": v2_out.get("display_tps") or [],
+            "icon_b64": v2_out.get("icon_b64") or "",
+        })
+
         if not is_x_mode:
             rec_path = str(v2_out.get("recipe_path") or "")
             rec_loaded = json.loads(Path(rec_path).read_text(encoding="utf-8")) if rec_path and os.path.exists(rec_path) else {}
@@ -510,6 +524,18 @@ def render_batch_from_payload(payload_path: str) -> Dict[str, Any]:
                 srt_txt = relabel_non_advisory_copy(build_srt_text_from_segments(segs, lang=ikey)) if segs else ""
                 seg_srts[bcp].append((srt_txt, dur))
             pack_meta_items.append({**res_dict, "display_tps": v2_out.get("display_tps") or []})
+
+    # Render multi-coin pack thumbnail showing ALL coins in the pack (2-coin X / 4-coin YT) with official logos
+    if thumb_pack_items:
+        pack_thumb_path = os.path.join(TMP_CHARTS_DIR, f"pack_{len(thumb_pack_items)}coin_thumb.png")
+        try:
+            pack_thumb_html = relabel_non_advisory_copy(
+                render_capture_pack_thumbnail_html(thumb_pack_items, lang="en")
+            )
+            if render_thumbnail_png_from_html(pack_thumb_html, pack_thumb_path):
+                lead_thumb_path = pack_thumb_path
+        except Exception as thumb_exc:
+            print(f"[render_batch_video_runner] multi-coin pack thumb fallback: {thumb_exc}")
 
     token = str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
     admin_id = str(os.getenv("ADMIN_TELEGRAM_ID") or "").strip()

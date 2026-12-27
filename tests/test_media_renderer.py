@@ -466,6 +466,100 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
             self.assertEqual(m_video.call_args.args[1], "8063699859")
             self.assertEqual(m_yt.call_count, 1)
 
+    def test_pack_thumbnails_cdn_icons_cinema_visuals_and_unified_yt_concurrency(self):
+        """Multi-coin capture pack thumbnails, multi-CDN coin icon fallback, restored cinema visuals (icons/chapbar/zones/Monday KPIs), and unified bcs-yt-upload workflow concurrency."""
+        import base64
+        import re
+        import cinema_report_engine as cre
+        import coin_meta_fetcher as cmf
+        import mla_audio_builder as mab
+
+        tp_re = re.compile(r"\bTP\s*[1-5]?\b|take[\s-]*profit|\bwin[\s-]*rate\b|\btrack\s*[a-h]\b|\btrailing\b", re.IGNORECASE)
+        fake_png = b"\x89PNG\r\n\x1a\n" + (b"\x00" * 128)
+        fake_b64_uri = "data:image/png;base64," + base64.b64encode(fake_png).decode("ascii")
+
+        # 1) Multi-CDN fallback succeeds when primary CoinGecko icon_url is empty/429
+        seen_urls = []
+
+        def _fake_icon_get(url, headers=None, timeout=4.0):
+            seen_urls.append(url)
+            if "coincap.io" in url:
+                return mock.Mock(status_code=200, content=fake_png, headers={"Content-Type": "image/png"})
+            return mock.Mock(status_code=404, content=b"<html>404</html>", headers={"Content-Type": "text/html"})
+
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.object(cmf.requests, "get", side_effect=_fake_icon_get):
+                res_uri = cmf.download_coin_icon_b64("", cache_dir=td, base_coin="AERO")
+        self.assertIsNotNone(res_uri)
+        self.assertTrue(res_uri.startswith("data:image/png;base64,"))
+        self.assertTrue(any("coincap.io/assets/icons/aero@2x.png" in u for u in seen_urls))
+
+        # 2) Multi-coin 2-coin (X) & 4-coin (YT) capture pack thumbnails display ALL tickers + official logos + Heart-Bull, ZERO TP/Track
+        sample_tps = [{"tier": i, "code": f"R{i}", "price": 100.0 + i * 10, "price_str": f"{100 + i * 10}.00", "pct": float(i * 10)} for i in range(1, 6)]
+        pack2 = [
+            {"symbol": "AEROUSDT", "base_coin": "AERO", "exchange": "BINANCE", "sector": "DeFi", "display_tps": sample_tps, "icon_b64": fake_b64_uri},
+            {"symbol": "SANDUSDT", "base_coin": "SAND", "exchange": "BYBIT_EXCLUSIVE", "sector": "Gaming", "display_tps": sample_tps, "icon_b64": fake_b64_uri},
+        ]
+        html2 = mab.render_capture_pack_thumbnail_html(pack2, lang="en")
+        vis2 = re.sub(r"<[^>]+>", " ", re.sub(r"<(script|style)\b[^>]*>.*?</\1>", " ", html2, flags=re.I | re.S))
+        self.assertIn("2-COIN SCAN PACK", vis2)
+        self.assertIn("$AERO", vis2)
+        self.assertIn("$SAND", vis2)
+        self.assertIn("R5 +50%", vis2)
+        self.assertIn("BYBIT EXCL", vis2)
+        self.assertIn("@bcs_scn", vis2)
+        self.assertIn("<img src=\"data:image/png;base64,", html2)
+        self.assertIn("bull-thumb-cv", html2)
+        self.assertIsNone(tp_re.search(vis2))
+
+        pack4 = pack2 + [
+            {"symbol": "LINKUSDT", "base_coin": "LINK", "exchange": "BINANCE", "sector": "Oracle", "display_tps": sample_tps, "icon_b64": fake_b64_uri},
+            {"symbol": "AVAXUSDT", "base_coin": "AVAX", "exchange": "BINANCE", "sector": "Layer 1", "display_tps": sample_tps, "icon_b64": fake_b64_uri},
+        ]
+        html4 = mab.render_capture_pack_thumbnail_html(pack4, lang="en")
+        vis4 = re.sub(r"<[^>]+>", " ", re.sub(r"<(script|style)\b[^>]*>.*?</\1>", " ", html4, flags=re.I | re.S))
+        self.assertIn("4-COIN SCAN PACK", vis4)
+        for t in ("$AERO", "$SAND", "$LINK", "$AVAX"):
+            self.assertIn(t, vis4)
+        self.assertIsNone(tp_re.search(vis4))
+
+        # 3) Cinema Report Engine restores official coin iconB64, .chapbar progress strip, #zone-overlay JS, and Monday 7D KPI scorecard
+        det_ts = 1_800_000_000
+        candles = [[(det_ts + i * 900) * 1000, 10.0 + i * 0.1, 10.2 + i * 0.1, 9.9 + i * 0.08, 10.1 + i * 0.1, 900.0] for i in range(24)]
+        mon_pl = {
+            "date_str": "2026-12-21 ~ 2026-12-27",
+            "metrics": {"peak_move_avg_7d_display": "+22.8%", "avg_sl_display": "-6.0%"},
+            "top2": [
+                {"symbol": "AEROUSDT", "ref_price": 1.0, "sl_price": 0.94, "peak_price_7d": 1.28, "peak_pct_7d": 28.0, "hold_time": "12h 10m", "icon_b64": fake_b64_uri, "candles_15m": candles},
+                {"symbol": "SANDUSDT", "ref_price": 1.0, "sl_price": 0.94, "peak_price_7d": 1.18, "peak_pct_7d": 18.0, "hold_time": "9h 20m", "icon_b64": fake_b64_uri, "candles_15m": candles},
+            ],
+            "sl2": [
+                {"symbol": "SL1USDT", "ref_price": 10.0, "sl_price": 9.4, "sl_pct": -6.0, "post_high_pct": 11.5, "icon_b64": fake_b64_uri, "candles_15m": candles},
+                {"symbol": "SL2USDT", "ref_price": 20.0, "sl_price": 18.8, "sl_pct": -6.0, "post_high_pct": 2.0, "icon_b64": fake_b64_uri, "candles_15m": candles},
+            ],
+        }
+        with mock.patch.dict(os.environ, {"BCS_OFFLINE_TEST": "1"}, clear=False):
+            b_mon, it_mon = cre.build_cinema_script_bundle("monday", mon_pl)
+            h_mon = cre.render_cinema_report_html(b_mon, it_mon)
+            th_mon = mab.render_report_thumbnail_html(b_mon, mode="monday", lang="en")
+        self.assertIn('id="chapbar"', h_mon)
+        self.assertIn("syncChapBar", h_mon)
+        self.assertIn("updateCinemaZones", h_mon)
+        self.assertIn("tv-zone-green", h_mon)
+        self.assertIn("tv-zone-red", h_mon)
+        self.assertIn("7D PEAK MOVE AVG", h_mon)
+        self.assertIn("+22.8%", h_mon)
+        self.assertIn("iconB64", h_mon)
+        self.assertIn(fake_b64_uri, h_mon)
+        self.assertIn(fake_b64_uri, th_mon)
+
+        # 4) All 3 GitHub Actions media workflows share unified concurrency group `bcs-yt-upload` (zero quota cache race)
+        wf_dir = Path(__file__).resolve().parent.parent / ".github" / "workflows"
+        for wf_name in ("render_batch_video.yml", "render_top4_profit.yml", "render_weekly_review.yml"):
+            wf_txt = (wf_dir / wf_name).read_text(encoding="utf-8")
+            self.assertIn("group: bcs-yt-upload", wf_txt, f"Unified concurrency group missing in {wf_name}")
+            self.assertIn("cancel-in-progress: false", wf_txt, f"cancel-in-progress: false missing in {wf_name}")
+
 
 if __name__ == "__main__":
     unittest.main()

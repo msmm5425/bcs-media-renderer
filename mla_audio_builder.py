@@ -265,6 +265,74 @@ def render_signal_thumbnail_html(symbol, base_coin, display_tps, coin_meta, icon
     return html_out
 
 
+def render_capture_pack_thumbnail_html(pack_items, lang="en"):
+    """2종목(X) · 4종목(YouTube) 멀티코인 포착 합본 16:9 공용 영문 썸네일 HTML 생성 (전 종목 공식 로고·티커·R5% + 하트 황소봇)."""
+    items = [dict(x) for x in (pack_items or [])[:4] if isinstance(x, dict)]
+    n_coins = max(1, len(items))
+    is_two = n_coins <= 2
+    badge_lbl = f"BULLISH COIN SCANNER · {n_coins}-COIN SCAN PACK"
+    title_txt = (
+        "2-COIN DELAYED SCAN & RESISTANCE MAP"
+        if is_two
+        else f"{n_coins}-COIN DELAYED SCAN & RESISTANCE MAP"
+    )
+    cols = 2 if is_two else min(4, max(3, n_coins))
+    icon_sz = 104 if is_two else 72
+    sym_fs = 54 if is_two else 38
+    pct_fs = 48 if is_two else 40
+    pad_css = "28px 28px" if is_two else "20px 18px"
+    gap_px = 28 if is_two else 18
+
+    cards = []
+    for idx, it in enumerate(items, start=1):
+        sym = _base_coin_str(it.get("base_coin") or it.get("symbol"))
+        exch_raw = str(it.get("exchange") or "BINANCE").upper().strip()
+        exch_lbl = "BYBIT EXCL" if exch_raw == "BYBIT_EXCLUSIVE" else "BINANCE"
+        sector_lbl = str(it.get("sector") or (it.get("coin_meta") or {}).get("sector") or "Perpetual Altcoin")[:26]
+        disp_tps = list(it.get("display_tps") or [])
+        r_code = "R5"
+        r_pct = 0.0
+        if len(disp_tps) >= 5:
+            r_pct = to_float(disp_tps[4].get("pct"), 0.0)
+        elif disp_tps:
+            r_code = f"R{len(disp_tps)}"
+            r_pct = to_float(disp_tps[-1].get("pct"), 0.0)
+        pct_line = f"{r_code} +{r_pct:.0f}%" if r_pct > 0 else "R1–R5 MAP"
+        icon_html = _coin_badge_html({"base_coin": sym}, it.get("icon_b64"), size=icon_sz)
+        usdt_span = '<span style="font-size:24px;color:#94a3b8">.USDT</span>' if is_two else ""
+        cards.append(f"""
+        <div style="background:rgba(15,23,42,0.92);border:2px solid rgba(56,189,248,0.58);border-radius:22px;padding:{pad_css};display:flex;flex-direction:column;gap:14px;box-shadow:0 0 28px rgba(56,189,248,0.16);min-width:0">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+            <span style="font-size:20px;font-weight:900;color:#38bdf8;white-space:nowrap">#{idx} SCAN</span>
+            <span style="font-size:15px;font-weight:800;color:#cbd5e1;background:#1e293b;padding:4px 10px;border-radius:999px;white-space:nowrap">{html.escape(exch_lbl)}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:16px;min-width:0">
+            {icon_html}
+            <div style="min-width:0">
+              <div dir="ltr" style="font-size:{sym_fs}px;font-weight:950;color:#ffffff;line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${html.escape(sym)}{usdt_span}</div>
+              <div style="font-size:18px;font-weight:700;color:#94a3b8;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{html.escape(sector_lbl)}</div>
+            </div>
+          </div>
+          <div style="font-size:{pct_fs}px;font-weight:950;color:#00e676;line-height:1.05;white-space:nowrap">{html.escape(pct_line)}</div>
+        </div>""")
+    cards_html = "".join(cards) or '<div style="color:#94a3b8;font-size:32px">NO COINS</div>'
+
+    body = f"""
+  <div style="display:flex;flex-direction:column;gap:26px;flex:1;justify-content:center">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:28px">
+      <div style="flex:1">
+        <div style="display:inline-block;padding:10px 22px;border-radius:999px;background:rgba(56,189,248,0.18);border:1.5px solid #38bdf8;color:#38bdf8;font-size:25px;font-weight:900;letter-spacing:1px">{html.escape(badge_lbl)}</div>
+        <div style="font-size:60px;font-weight:950;line-height:1.12;color:#ffffff;margin-top:16px;text-shadow:0 0 28px rgba(56,189,248,0.35)">{html.escape(title_txt)}</div>
+      </div>
+      <div id="bull-thumb-box" style="width:320px;height:300px;background:radial-gradient(circle, rgba(255,92,147,0.22), rgba(5,7,13,0.4));border:2px solid rgba(255,92,147,0.5);border-radius:26px"><canvas id="bull-thumb-cv" width="300" height="280" style="width:100%;height:100%"></canvas></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat({cols},1fr);gap:{gap_px}px">{cards_html}</div>
+  </div>"""
+    html_out = _render_thumbnail_html_shell(body, bull_mood="heart", lang="en")
+    assert_zero_tip_text(html_out)
+    return html_out
+
+
 def render_report_thumbnail_html(report_bundle, mode="top3", lang="en"):
     """4종목(TOP4) / 탑2(Monday) 공용 영문 16:9 썸네일 HTML 생성 (영문 통일 · 하트 황소봇)"""
     m = str(mode or report_bundle.get("mode") or "top3").strip().lower()
@@ -807,8 +875,8 @@ def build_signal_mla_pack(
     srt_files = write_multilang_srt_files(segments, out_dir, langs=meta_langs)
 
     icon_b64 = None
-    if render_thumbs and coin_meta.get("icon_url"):
-        icon_b64 = download_coin_icon_b64(coin_meta.get("icon_url"))
+    if render_thumbs:
+        icon_b64 = download_coin_icon_b64(coin_meta.get("icon_url") or "", base_coin=base)
 
     # A2 확정: 썸네일은 유튜브 전 국가·럼블·X 공용 영문 1장(하트 황소봇)으로만 통일 제작
     thumb_html = render_signal_thumbnail_html(symbol, base, display_tps, coin_meta, icon_b64=icon_b64, lang="en")

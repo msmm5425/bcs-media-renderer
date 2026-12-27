@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: bcs-media-render-top4-profit
+  group: bcs-yt-upload
   cancel-in-progress: false
 
 jobs:

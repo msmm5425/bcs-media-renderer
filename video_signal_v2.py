@@ -1325,7 +1325,7 @@ def generate_signal_chart_video_bytes_v2(
         fut_1d = fetch_ex.submit(fetch_exact_bybit_klines, symbol, "D", limit=150, min_rows=10)
 
         coin_meta = preset_meta if preset_meta is not None else (fut_meta.result() or {})
-        fut_icon = fetch_ex.submit(download_coin_icon_b64, coin_meta.get("icon_url")) if coin_meta.get("icon_url") else None
+        fut_icon = fetch_ex.submit(download_coin_icon_b64, coin_meta.get("icon_url") or "", base_coin=base)
         df, tf_str = fut_15m.result()
         df_1h = fut_1h.result()
         df_4h = fut_4h.result()
@@ -1920,8 +1920,8 @@ def render_v2_signal_thumbnail_png(eff_res, out_res, out_png_path, rec_meta=None
         base_lbl = str((eff_res or {}).get("base_coin") or sym.replace("USDT", "") or "SIG").upper()
         coin_meta = dict((out_res or {}).get("coin_meta") or (rec_meta or {}).get("coin_meta") or {})
         icon_b64 = (out_res or {}).get("icon_b64")
-        if not icon_b64 and coin_meta.get("icon_url"):
-            icon_b64 = download_coin_icon_b64(coin_meta.get("icon_url"))
+        if not icon_b64:
+            icon_b64 = download_coin_icon_b64(coin_meta.get("icon_url") or "", base_coin=base_lbl)
         display_tps = (out_res or {}).get("display_tps") or (rec_meta or {}).get("display_tps") or []
         thumb_html = render_signal_thumbnail_html(
             sym,

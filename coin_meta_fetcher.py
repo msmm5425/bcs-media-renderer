@@ -274,35 +274,81 @@ def fetch_coin_meta(symbol, bybit_fallback=None, cache_file=META_CACHE_FILE, tim
     return dict(out)
 
 
-def download_coin_icon_b64(icon_url, cache_dir=os.path.join("data", "icons"), timeout_sec=4.0):
-    """공식 코인 아이콘을 data URI(base64)로 로컬 캐싱·변환 (실패 시 None 반환)."""
+def _candidate_coin_icon_urls(icon_url="", base_coin=None):
+    """Build ordered official coin icon URL candidates: primary CoinGecko URL + public symbol CDN fallbacks."""
+    urls = []
     raw_url = str(icon_url or "").strip()
-    if not (raw_url.startswith("http://") or raw_url.startswith("https://")):
+    if raw_url.startswith("http://") or raw_url.startswith("https://"):
+        urls.append(raw_url)
+    if base_coin:
+        _, search_ticker = normalize_base_coin(base_coin)
+        sym_low = re.sub(r"[^a-z0-9]", "", str(search_ticker or "").lower())
+        if sym_low:
+            for cdn_url in (
+                clean_url(f"{SCHEME}assets.coincap.io/assets/icons/{sym_low}@2x.png"),
+                clean_url(f"{SCHEME}raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/{sym_low}.png"),
+            ):
+                if cdn_url and cdn_url not in urls:
+                    urls.append(cdn_url)
+    return urls
+
+
+def _detect_image_mime(raw_bytes, header_ctype=""):
+    """Validate actual image bytes (PNG/JPEG/WEBP/GIF) so HTML error pages are never cached."""
+    if not raw_bytes or len(raw_bytes) < 64:
+        return None
+    if raw_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if raw_bytes.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WEBP":
+        return "image/webp"
+    if raw_bytes[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    ctype = str(header_ctype or "").split(";")[0].strip().lower()
+    if ctype.startswith("image/") and "svg" not in ctype and not raw_bytes.lstrip().startswith(b"<"):
+        return ctype
+    return None
+
+
+def download_coin_icon_b64(icon_url, cache_dir=os.path.join("data", "icons"), timeout_sec=4.0, base_coin=None):
+    """공식 코인 아이콘을 data URI(base64)로 로컬 캐싱·변환 (CoinGecko 미스·429 시 다중 CDN 폴백, 실패 시 None)."""
+    candidates = _candidate_coin_icon_urls(icon_url, base_coin=base_coin)
+    if not candidates:
         return None
     try:
         os.makedirs(cache_dir, exist_ok=True)
-        key = hashlib.sha256(raw_url.encode("utf-8")).hexdigest()[:24]
-        img_path = os.path.join(cache_dir, f"{key}.img")
-        mime_path = os.path.join(cache_dir, f"{key}.mime")
-
-        if os.path.exists(img_path) and os.path.getsize(img_path) > 64:
-            mime = "image/png"
-            if os.path.exists(mime_path):
-                with open(mime_path, "r", encoding="utf-8") as mf:
-                    mime = mf.read().strip() or "image/png"
-            with open(img_path, "rb") as bf:
-                return f"data:{mime};base64,{base64.b64encode(bf.read()).decode('ascii')}"
-
-        r = requests.get(raw_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=timeout_sec)
-        if r.status_code != 200 or not r.content or len(r.content) < 64:
-            return None
-        ctype = str(r.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-        if not ctype.startswith("image/"):
-            ctype = "image/png"
-        with open(img_path, "wb") as bf:
-            bf.write(r.content)
-        with open(mime_path, "w", encoding="utf-8") as mf:
-            mf.write(ctype)
-        return f"data:{ctype};base64,{base64.b64encode(r.content).decode('ascii')}"
     except Exception:
         return None
+
+    for idx_u, cand_url in enumerate(candidates):
+        try:
+            key = hashlib.sha256(cand_url.encode("utf-8")).hexdigest()[:24]
+            img_path = os.path.join(cache_dir, f"{key}.img")
+            mime_path = os.path.join(cache_dir, f"{key}.mime")
+
+            if os.path.exists(img_path) and os.path.getsize(img_path) >= 64:
+                mime = "image/png"
+                if os.path.exists(mime_path):
+                    with open(mime_path, "r", encoding="utf-8") as mf:
+                        mime = mf.read().strip() or "image/png"
+                with open(img_path, "rb") as bf:
+                    raw_cached = bf.read()
+                if _detect_image_mime(raw_cached, mime):
+                    return f"data:{mime};base64,{base64.b64encode(raw_cached).decode('ascii')}"
+
+            req_timeout = float(timeout_sec) if idx_u == 0 else min(float(timeout_sec), 3.0)
+            r = requests.get(cand_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=req_timeout)
+            if r.status_code != 200 or not r.content:
+                continue
+            ctype = _detect_image_mime(r.content, r.headers.get("Content-Type"))
+            if not ctype:
+                continue
+            with open(img_path, "wb") as bf:
+                bf.write(r.content)
+            with open(mime_path, "w", encoding="utf-8") as mf:
+                mf.write(ctype)
+            return f"data:{ctype};base64,{base64.b64encode(r.content).decode('ascii')}"
+        except Exception:
+            continue
+    return None

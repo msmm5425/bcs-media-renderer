@@ -29,6 +29,7 @@ import numpy as np
 import pandas as pd
 
 import youtube_uploader
+from coin_meta_fetcher import download_coin_icon_b64, fetch_coin_meta
 from config import to_float
 from copy_master import (
     FREE_TELEGRAM_URL,
@@ -87,6 +88,8 @@ REPORT_THUMB_INTRO_SEC = 2.0
 TOP4_BODY_SEC = 270.0
 MONDAY_BODY_SEC = 240.0
 TELEGRAM_SAFE_MAX_BYTES = 48 * 1024 * 1024
+CINEMA_CHAP_H = 34
+CINEMA_STAGE_H = V2_STAGE_H - CINEMA_CHAP_H  # 898 - 34 = 864px (exact 1080px vertical budget)
 
 FORBIDDEN_CINEMA_RE = re.compile(
     r"\bTP\s*[1-5]?\b|take[\s-]*profit|\bwin[\s-]*rate\b|\btrack\s*[a-h]\b|\btrack_[a-h]\b|\btrailing\b|close\s*ref|\bN\s*=|\btotal\s+scans?\b|\brumble\b",
@@ -240,14 +243,33 @@ def _normalize_cinema_item(raw: Dict[str, Any], *, is_missed: bool = False) -> D
         autopsy_lbl = conf_tag
         lesson_en = f"Detected Ref {fmt_price(ref_p)} → Peak +{peak_pct:.1f}% (Hold {hold_time})"
 
+    icon_b64 = str(raw.get("icon_b64") or "").strip()
+    sector_val = str(raw.get("sector") or "").strip()
+    if not icon_b64 and str(os.getenv("BCS_OFFLINE_TEST") or "").strip() != "1":
+        try:
+            cmeta = fetch_coin_meta(sym, timeout_sec=3.0) or {}
+            if not sector_val and cmeta.get("sector"):
+                sector_val = str(cmeta.get("sector"))
+            icon_b64 = (
+                download_coin_icon_b64(
+                    cmeta.get("icon_url") or raw.get("icon_url") or "",
+                    base_coin=base,
+                    timeout_sec=3.0,
+                )
+                or ""
+            )
+        except Exception:
+            icon_b64 = ""
+
     candles, entry_idx, tf_name, step_sec = _build_bundled_candle_series(raw, is_missed=is_missed)
     return {
         "symbol": sym,
         "base_coin": base,
+        "icon_b64": icon_b64,
         "is_missed": is_missed,
         "exchange": exch,
         "channel_type": ch,
-        "sector": _ascii_clean(raw.get("sector") or "Perpetual Altcoin", "Perpetual Altcoin"),
+        "sector": _ascii_clean(sector_val or "Perpetual Altcoin", "Perpetual Altcoin"),
         "track_short": conf_tag,  # Strictly non-leaky tag (ZERO Track A–H!)
         "confluence_score": conf_score,
         "reasons": reasons,
@@ -560,6 +582,7 @@ def render_cinema_report_html(bundle: Dict[str, Any], items: List[Dict[str, Any]
             "key": f"{it['symbol']}_{idx_i}",
             "symbol": it["symbol"],
             "baseCoin": it["base_coin"],
+            "iconB64": it.get("icon_b64") or "",
             "isMissed": it["is_missed"],
             "tfName": it["tf_name"],
             "decimals": dec,
@@ -618,6 +641,28 @@ def render_cinema_report_html(bundle: Dict[str, Any], items: List[Dict[str, Any]
         if mode == "top3"
         else f"MONDAY REVIEW ({bundle['date_str']}) · TOP 2 & 2 SL LESSONS"
     )
+    metrics_b = dict(bundle.get("metrics") or {})
+    peak_avg_disp = str(metrics_b.get("peak_move_avg_7d_display") or "+0.0%")
+    sl_avg_disp = str(metrics_b.get("avg_sl_display") or "N/A (0 SL Hits)")
+    chap_pills = [{"id": "intro", "label": "INTRO", "missed": False}]
+    if mode == "top3":
+        for idx_c, it_c in enumerate(items[:4], start=1):
+            chap_pills.append({"id": f"coin_{idx_c - 1}", "label": f"#{idx_c} ${it_c['base_coin']}", "missed": False})
+    else:
+        w_cnt, m_cnt = 0, 0
+        for it_c in items[:4]:
+            if it_c["is_missed"]:
+                m_cnt += 1
+                chap_pills.append({"id": f"sl_{m_cnt - 1}", "label": f"SL #{m_cnt} ${it_c['base_coin']}", "missed": True})
+            else:
+                w_cnt += 1
+                chap_pills.append({"id": f"top_{w_cnt - 1}", "label": f"TOP #{w_cnt} ${it_c['base_coin']}", "missed": False})
+    chap_pills.append({"id": "outro", "label": "OUTRO", "missed": False})
+    chap_bar_html = "".join(
+        f'<span class="chap-pill{" missed" if cp["missed"] else ""}" data-chap="{html.escape(cp["id"])}">{html.escape(cp["label"])}</span>'
+        for cp in chap_pills
+    )
+
     payload_json = json.dumps({
         "mode": mode,
         "dateStr": bundle["date_str"],
@@ -629,6 +674,8 @@ def render_cinema_report_html(bundle: Dict[str, Any], items: List[Dict[str, Any]
         "handle": WATERMARK_HANDLE,
         "brandFull": BRAND_FULL,
         "introTitle": intro_title,
+        "peakAvgDisp": peak_avg_disp,
+        "slAvgDisp": sl_avg_disp,
         "defaultSub": f"{BRAND_NAME} {'TOP 4 Peak Replay' if mode == 'top3' else 'Monday Weekly Review'} · {WATERMARK_HANDLE}",
     }, ensure_ascii=False)
 
@@ -647,18 +694,26 @@ body{{width:{VIDEO_W_16X9}px;height:{VIDEO_H_16X9}px;overflow:hidden;background:
 .tf-pill{{font-size:15px;font-weight:800;color:#38bdf8;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.38);padding:4px 13px;border-radius:999px}}
 .tv-ohlc{{display:flex;gap:10px;font-size:15.5px;font-weight:800;color:#94a3b8}}
 .tv-val-up{{color:#26a69a}}.tv-val-dn{{color:#ef5350}}
+.chapbar{{height:{CINEMA_CHAP_H}px;padding:0 18px;display:flex;align-items:center;gap:8px;background:#071022;border-bottom:1px solid rgba(56,189,248,0.20);flex-shrink:0}}
+.chap-pill{{font-size:13px;font-weight:800;color:#64748b;background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.22);padding:3px 12px;border-radius:999px;white-space:nowrap}}
+.chap-pill.done{{color:#34d399;border-color:rgba(16,185,129,0.45);background:rgba(16,185,129,0.12)}}
+.chap-pill.active{{color:#04101f;background:#00e5ff;border-color:#00e5ff;box-shadow:0 0 12px rgba(0,229,255,0.52)}}
+.chap-pill.missed.active{{color:#fff;background:#ff4d6d;border-color:#ff4d6d;box-shadow:0 0 12px rgba(255,77,109,0.52)}}
+.fs-kpi-row{{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}}
+.fs-kpi-pill{{background:rgba(15,23,42,0.92);border:2px solid #00e676;border-radius:18px;padding:14px 22px;display:flex;align-items:center;justify-content:space-between}}
+.fs-kpi-pill.sl{{border-color:#ff4d6d}}
 .sub-dock{{height:{V2_SUB_DOCK_H}px;padding:4px 18px;background:#050a18;border-bottom:1px solid rgba(56,189,248,0.24);display:flex;align-items:center;justify-content:center;position:relative;z-index:75;flex-shrink:0}}
 .cinema-sub-wrap{{width:100%;pointer-events:none;display:flex;justify-content:center;align-items:center}}
 .cinema-sub-wrap.fs-center{{position:fixed;left:0;right:0;top:0;height:{V2_SUB_DOCK_H}px;width:{VIDEO_W_16X9}px;padding:4px 48px;background:#050a18;border-bottom:1px solid rgba(56,189,248,0.24);z-index:75}}
 .cinema-sub-box{{background:rgba(4,8,20,0.92);border:1.5px solid rgba(56,189,248,0.58);border-radius:13px;padding:8px 26px;font-size:26px;font-weight:900;color:#fff;text-align:center;max-width:1380px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
-.chart-stage{{position:relative;width:{V2_LEFT_W}px;height:{V2_STAGE_H}px;background:#050814;overflow:hidden}}
+.chart-stage{{position:relative;width:{V2_LEFT_W}px;height:{CINEMA_STAGE_H}px;background:#050814;overflow:hidden}}
 #chart-el{{position:absolute;inset:4px}}
 .ma-legend{{position:absolute;top:12px;left:16px;z-index:8;display:flex;gap:16px;background:rgba(6,12,28,0.90);border:1px solid #24304a;border-radius:8px;padding:6px 15px;font-size:15.5px;font-weight:800}}
 #zone-overlay{{position:absolute;inset:4px;pointer-events:none;z-index:6}}
 .tv-zone-green{{position:absolute;background:rgba(16,185,129,0.10);border-top:1px dashed rgba(16,185,129,0.45)}}
 .tv-zone-amber{{position:absolute;background:rgba(250,204,21,0.09);border-top:1px dashed rgba(250,204,21,0.55)}}
 .tv-zone-red{{position:absolute;background:rgba(239,68,68,0.14);border-bottom:1.5px dashed rgba(248,113,113,0.68)}}
-#arrow-svg{{position:absolute;inset:4px;width:{V2_LEFT_W - 8}px;height:{V2_STAGE_H - 8}px;pointer-events:none;z-index:10;opacity:0}}
+#arrow-svg{{position:absolute;inset:4px;width:{V2_LEFT_W - 8}px;height:{CINEMA_STAGE_H - 8}px;pointer-events:none;z-index:10;opacity:0}}
 .tv-tag{{position:absolute;padding:6px 12px;border-radius:8px;font-size:15.5px;font-weight:900;color:#04101f;box-shadow:0 4px 14px rgba(0,0,0,0.48);opacity:0;white-space:nowrap;z-index:11}}
 .tv-measure-box{{position:absolute;background:rgba(16,185,129,0.95);color:#fff;font-size:17px;font-weight:900;padding:7px 15px;border-radius:9px;border:1.5px solid #34d399;opacity:0;z-index:12;white-space:nowrap}}
 #reveal-float-card{{position:absolute;top:56px;left:14px;max-width:560px;background:rgba(6,14,32,0.90);border:1.8px solid #00ff9d;border-radius:14px;padding:11px 16px;z-index:28;display:none}}
@@ -709,12 +764,13 @@ body{{width:{VIDEO_W_16X9}px;height:{VIDEO_H_16X9}px;overflow:hidden;background:
         <span style="font-size:14.5px;font-weight:800;color:#94a3b8" id="clock-lbl">00:00 / 04:30</span>
       </div>
     </div>
+    <div class="chapbar" id="chapbar">{chap_bar_html}</div>
     <div class="sub-dock"><div class="cinema-sub-wrap" id="cinema-sub-wrap"><div class="cinema-sub-box" id="sub-box">{html.escape(BRAND_NAME)}</div></div></div>
     <div class="chart-stage">
       <div id="chart-el"></div>
       <div class="ma-legend"><span style="color:#00e5ff">● MA(5) <span id="lg-m5">-</span></span><span style="color:#ffd166">● MA(9) <span id="lg-m9">-</span></span><span style="color:#2962ff">● MA(20) <span id="lg-m20">-</span></span></div>
       <div id="zone-overlay"></div>
-      {build_vertical_rocket_arrow_svg_html(V2_LEFT_W - 8, V2_STAGE_H - 8)}
+      {build_vertical_rocket_arrow_svg_html(V2_LEFT_W - 8, CINEMA_STAGE_H - 8)}
       <div class="tv-tag" id="tag1" style="background:#4cc9f0">R1</div>
       <div class="tv-tag" id="tag2" style="background:#38bdf8">R2</div>
       <div class="tv-tag" id="tag3" style="background:#00e5ff">R3</div>
@@ -767,14 +823,20 @@ const CFG = {payload_json};
 function esc(s){{ return String(s||'').replace(/[&<>"]/g, c => ({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}}[c])); }}
 function fmtPx(p,dec){{ if(!isFinite(p)||p<=0) return '0.0000'; return p>=1000?p.toLocaleString('en-US',{{minimumFractionDigits:2,maximumFractionDigits:2}}):p.toFixed(dec||4); }}
 function fmtClock(sec){{ const s=Math.max(0,Math.floor(sec)); return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); }}
-function coinBadge(it,sz){{ return `<div style="width:${{sz}}px;height:${{sz}}px;border-radius:50%;background:linear-gradient(135deg,#00e5ff,#00ff9d);color:#04101f;font-weight:900;font-size:${{Math.round(sz*0.34)}}px;display:flex;align-items:center;justify-content:center;border:2px solid #00e5ff;flex-shrink:0">${{esc((it.baseCoin||'ALT').slice(0,4))}}</div>`; }}
+function coinBadge(it,sz){{
+  if(it && it.iconB64){{
+    const src=String(it.iconB64).startsWith('data:')?it.iconB64:('data:image/png;base64,'+it.iconB64);
+    return `<img src="${{src}}" style="width:${{sz}}px;height:${{sz}}px;border-radius:50%;object-fit:cover;border:2px solid #00e5ff;box-shadow:0 0 14px rgba(0,229,255,0.35);background:#0f172a;flex-shrink:0"/>`;
+  }}
+  return `<div style="width:${{sz}}px;height:${{sz}}px;border-radius:50%;background:linear-gradient(135deg,#00e5ff,#00ff9d);color:#04101f;font-weight:900;font-size:${{Math.round(sz*0.34)}}px;display:flex;align-items:center;justify-content:center;border:2px solid #00e5ff;flex-shrink:0">${{esc((it.baseCoin||'ALT').slice(0,4))}}</div>`;
+}}
 
 let chart=null,cSeries=null,yBoundSeries=null,ma5S=null,ma9S=null,ma20S=null,vSeries=null,curDecimals=4,activeCoin=null;
 function invScale(y){{ if(!activeCoin) return y; const hi=activeCoin.highPiv||y, lo=activeCoin.lowPiv||0, uc=Math.max(activeCoin.upComp||1,1e-6), dc=Math.max(activeCoin.downComp||1,1e-6); return y>hi?(hi+(y-hi)/uc):(y<lo?(lo-(lo-y)/dc):y); }}
 function fmtReal(val){{ return fmtPx(invScale(val), curDecimals); }}
 if(typeof LightweightCharts!=='undefined'){{
   chart = LightweightCharts.createChart(document.getElementById('chart-el'), {{
-    width:{V2_LEFT_W-8}, height:{V2_STAGE_H-8},
+    width:{V2_LEFT_W-8}, height:{CINEMA_STAGE_H-8},
     layout:{{ background:{{color:'#050814'}}, textColor:'#cbd5e1', fontSize:15 }},
     grid:{{ vertLines:{{color:'rgba(56,189,248,0.08)'}}, horzLines:{{color:'rgba(56,189,248,0.08)'}} }},
     watermark:{{ visible:true, fontSize:54, horzAlign:'center', vertAlign:'center', color:'rgba(148,163,184,0.10)', text:'{WATERMARK_HANDLE}', fontStyle:'bold' }},
@@ -820,7 +882,7 @@ function drawArrows(it,prog,show,tSec){{
   const entBar=it.candles[Math.min(it.candles.length-1,Math.max(0,it.entryBarIdx))];
   const x0=chart.timeScale().timeToCoordinate(entBar.time)||plotRight*0.5;
   const y0Raw=cSeries.priceToCoordinate(it.price);
-  const yBase=Math.max(140,Math.min({V2_STAGE_H-86},isFinite(y0Raw)?y0Raw:640));
+  const yBase=Math.max(140,Math.min({CINEMA_STAGE_H-86},isFinite(y0Raw)?y0Raw:620));
   const xAxis=Math.min(plotRight-178,Math.max(x0+60,plotRight*0.78));
   const lvls=[
     {{id:'tag1',col:'#4cc9f0',price:it.r1,th:0.22,span:0.14,reached:it.r1Reached,label:'R1 +'+it.r1Pct.toFixed(1)+'%'}},
@@ -847,7 +909,46 @@ function drawArrows(it,prog,show,tSec){{
     else if(prog>=st.drawStart){{ const r=Math.max(0,Math.min(1,(prog-st.drawStart)/st.span)); yTip=yS+(st.yt-yS)*(r<0.5?4*r*r*r:1-Math.pow(-2*r+2,3)/2); isExt=true; segP=r; break; }}
     else break;
   }}
-  renderVerticalRocketVisual({{ t:tSec||prog*30, yBase:yBase, xAxis:xAxis, plotRight:plotRight, stageH:{V2_STAGE_H}, yTip:yTip, isExtending:isExt, segProg:segP, tags:stops, mbEl:mb, mbShow:(prog>=0.88), mbText:'PEAK +'+it.peakPct.toFixed(1)+'% ('+it.peakStr+')', mbTargetY:stops[stops.length-1].yt, mbMinLeft:180 }});
+  renderVerticalRocketVisual({{ t:tSec||prog*30, yBase:yBase, xAxis:xAxis, plotRight:plotRight, stageH:{CINEMA_STAGE_H}, yTip:yTip, isExtending:isExt, segProg:segP, tags:stops, mbEl:mb, mbShow:(prog>=0.88), mbText:'PEAK +'+it.peakPct.toFixed(1)+'% ('+it.peakStr+')', mbTargetY:stops[stops.length-1].yt, mbMinLeft:180 }});
+}}
+function updateCinemaZones(it,isM,phase,prog){{
+  const zEl=document.getElementById('zone-overlay');
+  if(!zEl||!cSeries||!it||it.candles.length===0){{ if(zEl) zEl.innerHTML=''; return; }}
+  const stageH={CINEMA_STAGE_H-8}, plotRight={V2_LEFT_W-8}-96;
+  const entBar=it.candles[Math.min(it.candles.length-1,Math.max(0,it.entryBarIdx))];
+  const x0=Math.max(0,Math.min(plotRight-60,chart.timeScale().timeToCoordinate(entBar.time)||0));
+  const w=Math.max(40,plotRight-x0);
+  const yRef=cSeries.priceToCoordinate(it.price);
+  const ySl=cSeries.priceToCoordinate(it.stopPrice);
+  const yTop=cSeries.priceToCoordinate(isM?it.postHighPrice:it.peakPrice);
+  let htm='';
+  if(isFinite(yRef)&&isFinite(ySl)){{
+    const rTop=Math.max(0,Math.min(stageH,Math.min(yRef,ySl)));
+    const rBot=Math.max(0,Math.min(stageH,Math.max(yRef,ySl)));
+    if(rBot-rTop>2) htm+=`<div class="tv-zone-red" style="left:${{x0.toFixed(1)}}px;width:${{w.toFixed(1)}}px;top:${{rTop.toFixed(1)}}px;height:${{(rBot-rTop).toFixed(1)}}px"></div>`;
+  }}
+  if(!isM&&phase!=='before'&&isFinite(yRef)&&isFinite(yTop)){{
+    const pFrac=Math.max(0.08,Math.min(1,prog));
+    const yCur=yRef-(yRef-yTop)*pFrac;
+    const gTop=Math.max(0,Math.min(stageH,Math.min(yCur,yRef)));
+    const gBot=Math.max(0,Math.min(stageH,Math.max(yCur,yRef)));
+    if(gBot-gTop>2) htm+=`<div class="tv-zone-green" style="left:${{x0.toFixed(1)}}px;width:${{w.toFixed(1)}}px;top:${{gTop.toFixed(1)}}px;height:${{(gBot-gTop).toFixed(1)}}px"></div>`;
+  }} else if(isM&&phase==='lesson'&&it.postHighPct>0&&isFinite(yRef)&&isFinite(yTop)){{
+    const aTop=Math.max(0,Math.min(stageH,Math.min(yTop,yRef)));
+    const aBot=Math.max(0,Math.min(stageH,Math.max(yTop,yRef)));
+    if(aBot-aTop>2) htm+=`<div class="tv-zone-amber" style="left:${{x0.toFixed(1)}}px;width:${{w.toFixed(1)}}px;top:${{aTop.toFixed(1)}}px;height:${{(aBot-aTop).toFixed(1)}}px"></div>`;
+  }}
+  zEl.innerHTML=htm;
+}}
+function syncChapBar(activeId){{
+  const pills=document.querySelectorAll('#chapbar .chap-pill');
+  let reached=false;
+  pills.forEach(el=>{{
+    const id=el.getAttribute('data-chap');
+    el.classList.remove('active','done');
+    if(id===activeId){{ el.classList.add('active'); reached=true; }}
+    else if(!reached){{ el.classList.add('done'); }}
+  }});
 }}
 function setRow(idx,bg,bgCol,px,pct,pctCol,exp,cls){{
   const row=document.getElementById('rrow-'+idx); row.className='z-row '+(cls||'');
@@ -859,10 +960,12 @@ function setRow(idx,bg,bgCol,px,pct,pctCol,exp,cls){{
 function showFullscreen(kind,t){{
   const fs=document.getElementById('fullscreen-scene'); fs.style.display='flex';
   document.getElementById('cinema-sub-wrap').classList.add('fs-center');
+  syncChapBar(kind==='intro'?'intro':'outro');
   if(lastFs!==kind){{
     lastFs=kind;
+    const kpiHtml=(CFG.mode==='monday')?`<div class="fs-kpi-row"><div class="fs-kpi-pill"><div><div style="font-size:15px;font-weight:900;color:#67e8f9;letter-spacing:0.6px">7D PEAK MOVE AVG</div><div style="font-size:14px;color:#94a3b8;font-weight:700;margin-top:2px">Previous Mon–Sun Window</div></div><div style="font-size:38px;font-weight:950;color:#00ff9d">${{esc(CFG.peakAvgDisp||'+0.0%')}}</div></div><div class="fs-kpi-pill sl"><div><div style="font-size:15px;font-weight:900;color:#fda4af;letter-spacing:0.6px">AVG SL</div><div style="font-size:14px;color:#94a3b8;font-weight:700;margin-top:2px">Hard Invalidation Discipline</div></div><div style="font-size:34px;font-weight:950;color:#ff4d6d">${{esc(CFG.slAvgDisp||'N/A')}}</div></div></div>`:'';
     const cards=CFG.items.map(it=>`<div class="fs-card" style="display:flex;align-items:center;justify-content:space-between;border-color:${{it.isMissed?'#ff4d6d':'#00e676'}}"><div style="display:flex;align-items:center;gap:14px">${{coinBadge(it,58)}}<div><div style="font-size:28px;font-weight:950">$${{esc(it.baseCoin)}}</div><div style="font-size:17px;color:#94a3b8;font-weight:800">${{esc(it.isMissed?it.autopsyLabel:(it.confTag+' · '+it.holdTime))}}</div></div></div><div style="font-size:34px;font-weight:950;color:${{it.isMissed?'#ff4d6d':'#00ff9d'}}">${{it.isMissed?(it.slPct.toFixed(1)+'%'):('+'+it.peakPct.toFixed(1)+'%')}}</div></div>`).join('');
-    fs.innerHTML=`<div class="fs-hdr"><div style="display:flex;align-items:center;gap:14px;font-size:26px;font-weight:950;color:#e0f2fe"><span>${{esc(CFG.brandFull)}}</span><span class="tf-pill">${{CFG.mode==='top3'?'TOP 4 PEAK':'MONDAY REVIEW'}}</span></div><div style="font-size:20px;font-weight:800;color:#94a3b8">${{esc(CFG.dateStr)}} · ${{esc(CFG.handle)}}</div></div><div class="fs-grid"><div style="display:flex;flex-direction:column;gap:22px"><div style="font-size:48px;font-weight:950;line-height:1.14;color:#fff">${{esc(kind==='intro'?CFG.introTitle:'FOLLOW '+CFG.handle+' FOR NEXT BREAKOUT')}}</div><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:16px">${{cards}}</div></div><div class="fs-card" style="height:600px;display:flex;align-items:center;justify-content:center;border-color:#ffd166"><canvas id="fs-bull-cv" width="520" height="520" style="width:100%;height:100%"></canvas></div></div>`;
+    fs.innerHTML=`<div class="fs-hdr"><div style="display:flex;align-items:center;gap:14px;font-size:26px;font-weight:950;color:#e0f2fe"><span>${{esc(CFG.brandFull)}}</span><span class="tf-pill">${{CFG.mode==='top3'?'TOP 4 PEAK':'MONDAY REVIEW'}}</span></div><div style="font-size:20px;font-weight:800;color:#94a3b8">${{esc(CFG.dateStr)}} · ${{esc(CFG.handle)}}</div></div><div class="fs-grid"><div style="display:flex;flex-direction:column;gap:18px"><div style="font-size:44px;font-weight:950;line-height:1.14;color:#fff">${{esc(kind==='intro'?CFG.introTitle:'FOLLOW '+CFG.handle+' FOR NEXT BREAKOUT')}}</div>${{kpiHtml}}<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:16px">${{cards}}</div></div><div class="fs-card" style="height:600px;display:flex;align-items:center;justify-content:center;border-color:#ffd166"><canvas id="fs-bull-cv" width="520" height="520" style="width:100%;height:100%"></canvas></div></div>`;
   }}
   if(typeof window.renderCyberBull3D==='function'){{ try{{ window.renderCyberBull3D('fs-bull-cv',t,t<4?'bullish':'star',{{phase:0,showRing:true,steamBoost:t<4}}); }}catch(e){{}} }}
 }}
@@ -879,10 +982,11 @@ window.__renderFrame = function(frameIdx){{
 
   const wins=CFG.items.filter(x=>!x.isMissed), miss=CFG.items.filter(x=>x.isMissed);
   const wPool=wins.length?wins:CFG.items, mPool=miss.length?miss:CFG.items;
-  let it=CFG.items[0], localT=0, phase='replay', prog=1, isM=false;
-  if(isTop4){{ const i=Math.min(wPool.length-1,Math.floor((t-15)/60)); it=wPool[i]; localT=(t-15)-i*60; phase=localT<10?'before':(localT<38?'replay':'reveal'); prog=phase==='before'?0:(phase==='replay'?Math.min(1,(localT-10)/28):1); }}
-  else if(t<120){{ const i=Math.min(wPool.length-1,Math.floor((t-20)/50)); it=wPool[i]; localT=(t-20)-i*50; phase=localT<10?'before':(localT<32?'replay':'reveal'); prog=phase==='before'?0:(phase==='replay'?Math.min(1,(localT-10)/22):1); }}
-  else {{ const i=Math.min(mPool.length-1,Math.floor((t-120)/45)); it=mPool[i]; isM=true; localT=(t-120)-i*45; phase=localT<22?'replay':'lesson'; prog=phase==='replay'?Math.min(1,localT/22):1; }}
+  let it=CFG.items[0], localT=0, phase='replay', prog=1, isM=false, chapId='intro';
+  if(isTop4){{ const i=Math.min(wPool.length-1,Math.floor((t-15)/60)); it=wPool[i]; chapId='coin_'+i; localT=(t-15)-i*60; phase=localT<10?'before':(localT<38?'replay':'reveal'); prog=phase==='before'?0:(phase==='replay'?Math.min(1,(localT-10)/28):1); }}
+  else if(t<120){{ const i=Math.min(wPool.length-1,Math.floor((t-20)/50)); it=wPool[i]; chapId='top_'+i; localT=(t-20)-i*50; phase=localT<10?'before':(localT<32?'replay':'reveal'); prog=phase==='before'?0:(phase==='replay'?Math.min(1,(localT-10)/22):1); }}
+  else {{ const i=Math.min(mPool.length-1,Math.floor((t-120)/45)); it=mPool[i]; chapId='sl_'+i; isM=true; localT=(t-120)-i*45; phase=localT<22?'replay':'lesson'; prog=phase==='replay'?Math.min(1,localT/22):1; }}
+  syncChapBar(chapId);
 
   loadCoin(it);
   const nC=it.candles.length, ent=Math.max(6,Math.min(nC-1,it.entryBarIdx+1));
@@ -912,6 +1016,7 @@ window.__renderFrame = function(frameIdx){{
     syncLine('r3',!isM&&phase!=='before'&&prog>=0.74&&it.r3Reached,{{price:it.r3,color:'#00e5ff',lineWidth:2.0,lineStyle:2,axisLabelVisible:true,title:''}});
     syncLine('pk',!isM&&phase!=='before'&&prog>=0.88,{{price:it.peakPrice,color:'#00ff9d',lineWidth:2.2,lineStyle:0,axisLabelVisible:true,title:''}});
     drawArrows(it,prog,!isM&&phase!=='before',t);
+    updateCinemaZones(it,isM,phase,prog);
   }}
   const kCard=document.getElementById('kpi-card'), kT=document.getElementById('kpi-title'), kV=document.getElementById('kpi-val'), kS=document.getElementById('kpi-sub'), rfc=document.getElementById('reveal-float-card'), bTag=document.getElementById('bot-mode-tag');
   if(isM){{
