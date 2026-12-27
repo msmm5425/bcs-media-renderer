@@ -560,6 +560,27 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
             self.assertIn("group: bcs-yt-upload", wf_txt, f"Unified concurrency group missing in {wf_name}")
             self.assertIn("cancel-in-progress: false", wf_txt, f"cancel-in-progress: false missing in {wf_name}")
 
+        # 5) Option 1-A: X & YouTube capture pack copy explicitly states 12h+ delayed & selected highlights only (ZERO TP/links)
+        import copy_master as cm
+        x_main, _ = rbvr.build_x_dm_copy_pair(
+            [{"symbol": "AEROUSDT", "exchange": "BINANCE", "ref_price": 1.0, "sl_price": 0.94}],
+            1, "", "https://t.me/bcs_scn_247", delay_hours=12, total_parts=1,
+        )
+        self.assertIn("12h+ delayed review — selected highlights only", x_main)
+        self.assertIn("Members-Only", x_main)
+        self.assertNotIn("http", x_main.lower())
+        yt_pack_meta = cm.build_capture_pack_youtube_meta_dict(
+            [
+                {"symbol": "AEROUSDT", "base_coin": "AERO", "price": 1.0, "display_tps": sample_tps},
+                {"symbol": "SANDUSDT", "base_coin": "SAND", "price": 1.0, "display_tps": sample_tps},
+            ],
+            [{"t": 0.0, "label_en": "$AERO"}],
+            langs=["en", "es"],
+        )
+        self.assertIn("selected Short-Term highlights only", yt_pack_meta["en"]["description"])
+        self.assertIn("12h+ Delayed Archive", yt_pack_meta["es"]["description"])
+        self.assertIsNone(tp_re.search(yt_pack_meta["en"]["description"]))
+
 
 if __name__ == "__main__":
     unittest.main()

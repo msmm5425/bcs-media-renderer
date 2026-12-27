@@ -2449,13 +2449,13 @@ def build_capture_pack_youtube_meta_dict(pack_items, pack_chapters, langs=None, 
     # 튜플 첫 번째 항목은 티커 뒤에 붙는 제목 suffix (100자 초과 시 _format_capture_pack_title로 숫자 생략·축약 처리)
     locale_copy = {
         "en": (
-            f" Live Detections ({n}-Coin Pack) | {BRAND_NAME}",
-            f"🔺 {BRAND_FULL} ({BRAND_NAME}) — {n}-Coin Live Scanner Pack{win_tag}",
-            "Watch each coin's real-time detection zone, invalidation level, and TP1-TP5 reference map inside!",
+            f" 12h+ Delayed Highlights ({n}-Coin Pack) | {BRAND_NAME}",
+            f"🔺 {BRAND_FULL} ({BRAND_NAME}) — {n}-Coin 12h+ Delayed Pack (Selected Highlights){win_tag}",
+            "12h+ delayed archive — selected Short-Term highlights only! Watch each coin's detection zone, invalidation level, and R1–R5 resistance map inside. Full real-time feed, Swing/HTF & Live Dashboard are Members-Only.",
             "Chapters",
-            f"{tickers_hash} #Crypto #Altcoins #Bybit #CryptoScanner #BCS",
-            f"Scanner data output simulation only. Not financial advice (NFA). Follow {WATERMARK_HANDLE}.",
-            bases + ["Crypto", "Bybit", "Altcoins", "CryptoScanner", BRAND_NAME],
+            f"{tickers_hash} #Crypto #Altcoins #CryptoScanner #BCS",
+            f"12h+ delayed selected highlights only. Scanner data output simulation — Not financial advice (NFA). Follow {WATERMARK_HANDLE}.",
+            bases + ["Crypto", "Altcoins", "CryptoScanner", BRAND_NAME],
         ),
         "es": (
             f" Detecciones en Vivo (Pack {n} Monedas) | {BRAND_NAME}",
@@ -2595,7 +2595,14 @@ def build_capture_pack_youtube_meta_dict(pack_items, pack_chapters, langs=None, 
         t_sfx, hdr, cta, ch_hdr, htags, disc, tags = locale_copy.get(ikey) or locale_copy["en"]
         t_tpl = sanitize_resistance_copy(_format_capture_pack_title(bases, t_sfx, max_len=UPLOAD_TITLE_MAX_LEN))
         ch_blk = f"{ch_hdr}:\n{ch_lines}\n\n" if ch_lines else ""
-        desc = sanitize_resistance_copy(f"{hdr}\n\n{summary_block}\n\n{cta}\n\n{ch_blk}{YOUTUBE_SOCIAL_LINKS_EN}\n\n{htags}\n\n{disc}")
+        delayed_note = (
+            ""
+            if ikey == "en"
+            else "⏱️ 12h+ Delayed Archive · Selected Highlights Only (Full real-time feed, Swing/HTF & Live Dashboard are Members-Only).\n\n"
+        )
+        desc = sanitize_resistance_copy(
+            f"{hdr}\n\n{summary_block}\n\n{cta}\n\n{delayed_note}{ch_blk}{YOUTUBE_SOCIAL_LINKS_EN}\n\n{htags}\n\n{disc}"
+        )
         assert_zero_tip_text(t_tpl)
         assert_zero_tip_text(desc)
         selected[raw_l] = {

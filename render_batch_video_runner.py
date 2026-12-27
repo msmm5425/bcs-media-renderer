@@ -216,9 +216,10 @@ def build_x_dm_copy_pair(
         )
     part_suffix = f" (Part {part_num})" if int(total_parts) > 1 else ""
     main_post = (
-        f"⚡ {hdr} | Delayed Technical Scan Review{part_suffix}\n\n"
+        f"⚡ {hdr} | 12h+ Delayed Scan Review{part_suffix}\n\n"
         + "\n\n".join(lines)
-        + f"\n\nObjective chart review of technical conditions detected {int(delay_hours)}h+ ago.\n"
+        + f"\n\n12h+ delayed review — selected highlights only (detected {int(delay_hours)}h+ ago).\n"
+        "Full real-time feed, Swing/HTF & Live Dashboard are Members-Only.\n"
         f"#{bases[0] if bases else 'Altcoin'} #Crypto\n\n"
         "Automated technical scan log only. Not financial advice (NFA)."
     )
