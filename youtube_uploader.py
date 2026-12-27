@@ -723,9 +723,9 @@ def upload_from_meta_json(
             result.update({"skipped": True, "fallback": True, "reason": reason_msg})
             disp_sym_limit = "BCS_TOP4" if str(symbol).strip().upper() == "BCS_TOP3" else symbol
             _send_yt_telegram_report(
-                f"⚠️ <b>[YouTube 자동 업로드 일일 한도 도달 · 수동 폴백]</b> ({disp_sym_limit})\n"
-                f"• PT 기준 누적: 전체 {q_state['uploads']}/{max_uploads}편 (포착 합본 {q_state['capture_uploads']}/{max_capture_uploads}편) · 공용 풀 {q_state['general_units']}/{YT_GENERAL_DAILY_POOL}유닛\n"
-                f"• 수익 TOP 4 · 주간 결산 전용 버퍼 보존 및 기존 수동 패키지로 안전 전환합니다.",
+                f"ℹ️ <b>[YouTube 일일 포착 한도 도달 · 업로드 보류]</b> ({disp_sym_limit})\n"
+                f"• PT 기준 누적: 전체 {q_state['uploads']}/{max_uploads}편 (포착 합본 {q_state['capture_uploads']}/{max_capture_uploads}편 · 공용 풀 {q_state['general_units']}/{YT_GENERAL_DAILY_POOL}유닛)\n"
+                f"• 잔여 버퍼({max(0, max_uploads - q_state['uploads'])}편)는 익절 TOP 4 · 월요 주간 결산 전용으로 보호되며, 다음 PT 리셋(KST 17:00) 후 자동 재개됩니다.",
                 notif_mod=notif_mod,
             )
             return result
