@@ -1045,8 +1045,8 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   .rp-shield {{
     position: absolute;
     transform: translateY(-50%);
-    height: 52px;
-    background: linear-gradient(180deg, rgba(19,29,49,0) 0%, #131D31 13%, #131D31 87%, rgba(19,29,49,0) 100%);
+    height: 58px;
+    background: linear-gradient(180deg, rgba(19,29,49,0) 0%, #131D31 8%, #131D31 92%, rgba(19,29,49,0) 100%);
     z-index: 23;
     pointer-events: none;
   }}
