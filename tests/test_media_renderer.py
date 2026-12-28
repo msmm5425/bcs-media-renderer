@@ -756,6 +756,40 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
         self.assertIn("cta-solid-gold", h2)
         self.assertIn("coin-monogram", h2)
 
+        # Option 3-B (early_trigger) & Option 5-A (MILESTONE_R2, MILESTONE_PEAK) variants + numeric ticker search fallback
+        ms_samples = [
+            {"symbol": "BANKUSDT", "exchange": "BINANCE", "card_type": "EARLY_R2", "early_trigger": True, "detected_at": det_ts, "updated_at": det_ts + 4 * 3600, "ref_price": 0.01354, "sl_price": 0.012728, "peak_price_7d": 0.0186, "peak_pct_7d": 37.5, "highest_level_crossed": 2, "levels": [{"label": f"R{i}", "price": 0.01354 * (1 + p / 100), "pct": p} for i, p in enumerate((8, 15, 22, 30, 40), 1)], "candles_15m": candles},
+            {"symbol": "4USDT", "exchange": "BINANCE", "card_type": "MILESTONE_R2", "detected_at": det_ts, "updated_at": det_ts + 20 * 3600, "ref_price": 0.04, "sl_price": 0.0376, "peak_price_7d": 0.047, "peak_pct_7d": 17.5, "highest_level_crossed": 2, "levels": [{"label": f"R{i}", "price": 0.04 * (1 + p / 100), "pct": p} for i, p in enumerate((8, 15, 22, 30, 40), 1)], "candles_15m": candles, "candles_1h": candles[:30]},
+            {"symbol": "SOLUSDT", "exchange": "BYBIT_EXCLUSIVE", "card_type": "MILESTONE_PEAK", "detected_at": det_ts, "closed_at": det_ts + 30 * 3600, "ref_price": 100.0, "sl_price": 94.0, "peak_price_7d": 136.0, "peak_pct_7d": 36.0, "highest_level_crossed": 4, "levels": levels, "candles_15m": candles, "candles_1h": candles[:30]},
+        ]
+        with mock.patch.dict(os.environ, {"BCS_OFFLINE_TEST": "1"}, clear=False):
+            ms_items = [rx.normalize_x_card_item(s, fetch_icon=False) for s in ms_samples]
+        sp_3b = rx.build_operator_card_delivery_spec(ms_items[0])
+        self.assertIn("Early R2 Breakout", sp_3b["post_text"])
+        self.assertIn("ahead of our 12h delayed X release", sp_3b["post_text"])
+        sp_mr2 = rx.build_operator_card_delivery_spec(ms_items[1])
+        self.assertEqual(ms_items[1]["visual_variant"], "EARLY_R2")
+        self.assertEqual(ms_items[1]["tf_label"], "1H")
+        self.assertIn("R2 Resistance Reached", sp_mr2["post_text"])
+        self.assertNotIn("before our 12h delayed", sp_mr2["post_text"])
+        self.assertEqual(len(sp_mr2["reply_markup"]["inline_keyboard"]), 2)
+        self.assertIn("4USDT", sp_mr2["reply_markup"]["inline_keyboard"][1][0]["url"])
+        self.assertNotIn("%244", sp_mr2["reply_markup"]["inline_keyboard"][1][0]["url"])
+        sp_mpk = rx.build_operator_card_delivery_spec(ms_items[2])
+        self.assertEqual(ms_items[2]["visual_variant"], "EARLY_PEAK")
+        self.assertIn("Strategy Closed · Peak +36.0%", sp_mpk["post_text"])
+        self.assertNotIn("before our 12h delayed", sp_mpk["post_text"])
+        self.assertEqual(len(sp_mpk["reply_markup"]["inline_keyboard"]), 2)
+        self.assertIn("%24SOL", sp_mpk["reply_markup"]["inline_keyboard"][1][0]["url"])
+        for mit in ms_items:
+            m_html = rx.build_x_card_html(mit)
+            self.assertIn("rp-pill", m_html)
+            self.assertIn("#131D31", m_html)
+        self.assertEqual(rx.CARD_SCALE_FACTOR, 2)
+        self.assertTrue(callable(rx._send_operator_document))
+        self.assertNotIn("<code>", sp_3b["photo_caption"])
+        self.assertFalse(sp_3b["split"])
+
         # Workflow isolation check & bundled local assets
         wf_x = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "render_x_cards.yml").read_text(encoding="utf-8")
         self.assertIn("group: bcs-x-cards", wf_x)

@@ -219,8 +219,9 @@ jobs:
               assert b[:8] == b"\x89PNG\r\n\x1a\n", fp
               w, h = struct.unpack(">II", b[16:24])
               print(f"DRY_RUN_PNG_OK {Path(fp).name}: {w}x{h} ({len(b)} bytes)")
-              assert (w, h) == (1200, 1500), f"Bad dims {(w, h)} for {fp}"
-              assert len(b) > 75000, f"PNG suspiciously small (blank chart?) for {fp}: {len(b)} bytes"
+              expected_dims = (rx.CARD_WIDTH * rx.CARD_SCALE_FACTOR, rx.CARD_HEIGHT * rx.CARD_SCALE_FACTOR)
+              assert (w, h) == expected_dims, f"Bad dims {(w, h)} != {expected_dims} for {fp}"
+              assert len(b) > 120000, f"PNG suspiciously small (blank chart?) for {fp}: {len(b)} bytes"
           '
 
       - name: Upload dry-run PNG artifacts for visual inspection
