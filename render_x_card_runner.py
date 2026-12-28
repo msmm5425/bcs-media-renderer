@@ -773,13 +773,24 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   #chart-stage {{
     flex: 1;
     width: 100%;
+    height: 800px;
     position: relative;
+    overflow: hidden;
+  }}
+  #chart-el {{
+    width: 1129px;
+    height: 800px;
+    position: relative;
+  }}
+  #tv-attr-logo, .tv-lightweight-charts a {{
+    display: none !important;
+    opacity: 0 !important;
   }}
   #callout-layer {{
     position: absolute;
     inset: 0;
     pointer-events: none;
-    z-index: 12;
+    z-index: 20;
   }}
   .callout-badge {{
     position: absolute;
@@ -981,6 +992,7 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
       <div class="tb-scan">SCAN: {html.escape(scan_utc)}</div>
     </div>
     <div id="chart-stage">
+      <div id="chart-el"></div>
       <div id="callout-layer"></div>
     </div>
   </div>
@@ -1009,27 +1021,35 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
 <script>
 const CFG = {cfg_json};
 (function renderTerminalChart() {{
-  const stage = document.getElementById('chart-stage');
+  const chartEl = document.getElementById('chart-el');
   const layer = document.getElementById('callout-layer');
-  if (typeof LightweightCharts === 'undefined' || !stage) {{
+  if (typeof LightweightCharts === 'undefined' || !chartEl) {{
+    window.__CARD_ERROR = 'LightweightCharts missing';
     window.__CARD_READY = true;
     return;
   }}
-  const chart = LightweightCharts.createChart(stage, {{
-    width: stage.clientWidth || 1130,
-    height: stage.clientHeight || 820,
+  const W = chartEl.clientWidth || 1129;
+  const H = chartEl.clientHeight || 800;
+  const chart = LightweightCharts.createChart(chartEl, {{
+    width: W,
+    height: H,
     layout: {{
-      background: {{ type: 'solid', color: '#0B0F17' }},
+      background: {{ color: '#0B0F17' }},
       textColor: '#94A3B8',
-      fontFamily: "'JetBrains Mono', 'DejaVu Sans Mono', monospace",
+      fontFamily: "'DejaVu Sans Mono', 'JetBrains Mono', monospace",
       fontSize: 13,
+      attributionLogo: false,
     }},
     grid: {{
-      vertLines: {{ color: 'rgba(30, 38, 54, 0.55)' }},
-      horzLines: {{ color: 'rgba(30, 38, 54, 0.55)' }},
+      vertLines: {{ color: 'rgba(30, 38, 54, 0.65)' }},
+      horzLines: {{ color: 'rgba(30, 38, 54, 0.65)' }},
     }},
     rightPriceScale: {{
       borderColor: '#1E2636',
+      autoScale: true,
+      entireTextOnly: true,
+      ticksVisible: true,
+      minimumWidth: 104,
       scaleMargins: {{ top: 0.08, bottom: 0.20 }},
     }},
     timeScale: {{
@@ -1038,6 +1058,7 @@ const CFG = {cfg_json};
       secondsVisible: false,
       rightOffset: 2,
       barSpacing: CFG.variant === 'RESISTANCE_MAP' ? 11 : 10,
+      minBarSpacing: 2,
     }},
     crosshair: {{ mode: 0 }},
     handleScroll: false,
@@ -1098,11 +1119,11 @@ const CFG = {cfg_json};
   }});
   emaSeries.setData(CFG.ema20);
 
-  // Horizontal Reference & Resistance Lines with Right-Axis Colored Pills
+  // Horizontal Reference & Resistance Lines with Right-Axis Colored Pills (integer lineWidth per v4.2 spec)
   candleSeries.createPriceLine({{
     price: CFG.refPrice,
     color: '#E2E8F0',
-    lineWidth: 1.6,
+    lineWidth: 2,
     lineStyle: 2,
     axisLabelVisible: true,
     axisLabelColor: '#334155',
@@ -1112,7 +1133,7 @@ const CFG = {cfg_json};
   candleSeries.createPriceLine({{
     price: CFG.invPrice,
     color: '#EF4444',
-    lineWidth: 1.8,
+    lineWidth: 2,
     lineStyle: 2,
     axisLabelVisible: true,
     axisLabelColor: '#DC2626',
@@ -1124,7 +1145,7 @@ const CFG = {cfg_json};
     candleSeries.createPriceLine({{
       price: CFG.r1Price,
       color: '#F5A623',
-      lineWidth: 1.6,
+      lineWidth: 2,
       lineStyle: 2,
       axisLabelVisible: true,
       axisLabelColor: '#B45309',
@@ -1134,7 +1155,7 @@ const CFG = {cfg_json};
     candleSeries.createPriceLine({{
       price: CFG.r2Price,
       color: '#FBBF24',
-      lineWidth: 2.0,
+      lineWidth: 2,
       lineStyle: 2,
       axisLabelVisible: true,
       axisLabelColor: '#F5A623',
@@ -1144,8 +1165,8 @@ const CFG = {cfg_json};
   }} else if (CFG.variant === 'EARLY_R2') {{
     candleSeries.createPriceLine({{
       price: CFG.r1Price,
-      color: 'rgba(16,185,129,0.75)',
-      lineWidth: 1.5,
+      color: 'rgba(16,185,129,0.80)',
+      lineWidth: 2,
       lineStyle: 2,
       axisLabelVisible: true,
       axisLabelColor: '#065F46',
@@ -1155,7 +1176,7 @@ const CFG = {cfg_json};
     candleSeries.createPriceLine({{
       price: CFG.r2Price,
       color: '#10B981',
-      lineWidth: 2.2,
+      lineWidth: 2,
       lineStyle: 0,
       axisLabelVisible: true,
       axisLabelColor: '#10B981',
@@ -1165,8 +1186,8 @@ const CFG = {cfg_json};
   }} else {{
     candleSeries.createPriceLine({{
       price: CFG.r1Price,
-      color: 'rgba(16,185,129,0.55)',
-      lineWidth: 1.3,
+      color: 'rgba(16,185,129,0.65)',
+      lineWidth: 1,
       lineStyle: 2,
       axisLabelVisible: true,
       axisLabelColor: '#065F46',
@@ -1175,8 +1196,8 @@ const CFG = {cfg_json};
     }});
     candleSeries.createPriceLine({{
       price: CFG.r2Price,
-      color: 'rgba(16,185,129,0.70)',
-      lineWidth: 1.5,
+      color: 'rgba(16,185,129,0.80)',
+      lineWidth: 2,
       lineStyle: 2,
       axisLabelVisible: true,
       axisLabelColor: '#047857',
@@ -1186,7 +1207,7 @@ const CFG = {cfg_json};
     candleSeries.createPriceLine({{
       price: CFG.peakPrice,
       color: '#F5A623',
-      lineWidth: 2.2,
+      lineWidth: 2,
       lineStyle: 0,
       axisLabelVisible: true,
       axisLabelColor: '#F5A623',
@@ -1195,46 +1216,46 @@ const CFG = {cfg_json};
     }});
   }}
 
-  // Chart Bar Markers
+  // Chart Bar Markers (integer sizes)
   const markers = [{{
     time: CFG.scanTime,
     position: 'belowBar',
     color: '#E2E8F0',
     shape: 'arrowUp',
     text: 'SCAN REF',
-    size: 1.4,
+    size: 2,
   }}];
   if (CFG.variant === 'EARLY_R2') {{
     if (CFG.r1HitTime && CFG.r1HitTime !== CFG.r2HitTime) {{
-      markers.push({{ time: CFG.r1HitTime, position: 'aboveBar', color: '#34D399', shape: 'circle', text: '✓ R1', size: 1.2 }});
+      markers.push({{ time: CFG.r1HitTime, position: 'aboveBar', color: '#34D399', shape: 'circle', text: '✓ R1', size: 1 }});
     }}
     if (CFG.r2HitTime) {{
-      markers.push({{ time: CFG.r2HitTime, position: 'aboveBar', color: '#10B981', shape: 'circle', text: 'R2 HIT', size: 1.8 }});
+      markers.push({{ time: CFG.r2HitTime, position: 'aboveBar', color: '#10B981', shape: 'circle', text: 'R2 HIT', size: 2 }});
     }}
   }} else if (CFG.variant === 'EARLY_PEAK') {{
     if (CFG.r1HitTime && CFG.r1HitTime !== CFG.peakTime) {{
-      markers.push({{ time: CFG.r1HitTime, position: 'aboveBar', color: '#34D399', shape: 'circle', text: '✓ R1', size: 1.1 }});
+      markers.push({{ time: CFG.r1HitTime, position: 'aboveBar', color: '#34D399', shape: 'circle', text: '✓ R1', size: 1 }});
     }}
     if (CFG.r2HitTime && CFG.r2HitTime !== CFG.peakTime && CFG.r2HitTime !== CFG.r1HitTime) {{
-      markers.push({{ time: CFG.r2HitTime, position: 'aboveBar', color: '#10B981', shape: 'circle', text: '✓ R2', size: 1.2 }});
+      markers.push({{ time: CFG.r2HitTime, position: 'aboveBar', color: '#10B981', shape: 'circle', text: '✓ R2', size: 1 }});
     }}
     if (CFG.peakTime) {{
-      markers.push({{ time: CFG.peakTime, position: 'aboveBar', color: '#F5A623', shape: 'circle', text: 'PEAK', size: 1.9 }});
+      markers.push({{ time: CFG.peakTime, position: 'aboveBar', color: '#F5A623', shape: 'circle', text: 'PEAK', size: 2 }});
     }}
   }}
   markers.sort((a, b) => a.time - b.time);
   candleSeries.setMarkers(markers);
   chart.timeScale().fitContent();
 
-  // Floating Callout Overlay for EARLY_R2 / EARLY_PEAK
+  // Synchronously flush rendered LightweightCharts canvas via takeScreenshot() + add floating callout overlays
   requestAnimationFrame(() => requestAnimationFrame(() => {{
     try {{
       const addCallout = (tVal, pVal, text, cls) => {{
         const x = chart.timeScale().timeToCoordinate(tVal);
         const y = candleSeries.priceToCoordinate(pVal);
         if (x === null || y === null) return;
-        const clampedX = Math.max(130, Math.min((stage.clientWidth || 1100) - 180, x));
-        const clampedY = Math.max(58, Math.min((stage.clientHeight || 800) - 60, y));
+        const clampedX = Math.max(130, Math.min(W - 180, x));
+        const clampedY = Math.max(58, Math.min(H - 60, y));
         const el = document.createElement('div');
         el.className = 'callout-badge ' + cls;
         el.style.left = clampedX + 'px';
@@ -1247,7 +1268,19 @@ const CFG = {cfg_json};
       }} else if (CFG.variant === 'EARLY_PEAK' && CFG.peakTime) {{
         addCallout(CFG.peakTime, CFG.peakPrice, 'PEAK · +' + CFG.peakPct.toFixed(1) + '%', 'cb-gold');
       }}
-    }} catch (e) {{}}
+      if (typeof chart.takeScreenshot === 'function') {{
+        const snap = chart.takeScreenshot();
+        if (snap && snap.width > 0 && snap.height > 0) {{
+          snap.style.width = W + 'px';
+          snap.style.height = H + 'px';
+          snap.style.display = 'block';
+          chartEl.innerHTML = '';
+          chartEl.appendChild(snap);
+        }}
+      }}
+    }} catch (e) {{
+      window.__CARD_ERROR = String(e);
+    }}
     window.__CARD_READY = true;
   }}));
 }})();
@@ -1270,14 +1303,23 @@ def render_x_card_png(item: Dict[str, Any], out_png: str) -> str:
     Path(html_path).write_text(build_x_card_html(item), encoding="utf-8")
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = p.chromium.launch(
+            headless=True,
+            args=["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"],
+        )
         try:
             page = browser.new_page(viewport={"width": CARD_WIDTH, "height": CARD_HEIGHT}, device_scale_factor=1)
+            page_errors: List[str] = []
+            page.on("pageerror", lambda err: page_errors.append(str(err)))
             page.goto(Path(html_path).resolve().as_uri(), wait_until="load")
             try:
                 page.wait_for_function("() => window.__CARD_READY === true", timeout=8000)
             except Exception:
                 page.wait_for_timeout(800)
+            page.wait_for_timeout(200)
+            card_err = page.evaluate("() => window.__CARD_ERROR || ''")
+            if page_errors or card_err:
+                print(f"[render_x_card_runner] JS warnings ({item['symbol']}): page_errors={page_errors} card_err={card_err}")
             page.screenshot(path=out_png, full_page=False)
         finally:
             browser.close()

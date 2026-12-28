@@ -688,6 +688,7 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
         self.assertNotEqual(b_z["segments"][0]["sub_ja"], b_z["segments"][0]["sub_en"])
 
     def test_x_4x5_premium_cards_variants_compliance_and_delivery_guards(self):
+        import re
         import render_x_card_runner as rx
 
         det_ts = 1_798_416_000

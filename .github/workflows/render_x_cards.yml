@@ -182,8 +182,13 @@ jobs:
               b = Path(fp).read_bytes()
               assert b[:8] == b"\x89PNG\r\n\x1a\n", fp
               w, h = struct.unpack(">II", b[16:24])
-              print(f"DRY_RUN_PNG_OK {Path(fp).name}: {w}x{h} ({len(b)} bytes)")
+              from PIL import Image
+              im = Image.open(fp).convert("RGB").crop((60, 210, 1080, 960))
+              px = list(im.getdata())
+              non_bg = sum(1 for r, g, bl in px if abs(r - 11) + abs(g - 15) + abs(bl - 23) > 24)
+              print(f"DRY_RUN_PNG_OK {Path(fp).name}: {w}x{h} ({len(b)} bytes) chart_painted_px={non_bg}")
               assert (w, h) == (1200, 1500), f"Bad dims {(w, h)} for {fp}"
+              assert non_bg > 5000, f"Chart canvas appears blank for {fp}: non_bg={non_bg}"
           '
 
       - name: Upload dry-run PNG artifacts for visual inspection
