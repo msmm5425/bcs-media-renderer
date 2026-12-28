@@ -102,6 +102,28 @@ def _load_bull_logo_data_uri() -> str:
     return f"data:image/svg+xml;base64,{b64}"
 
 
+def _get_local_fonts_css() -> str:
+    """Emit local @font-face declarations for bundled Plus Jakarta Sans & JetBrains Mono WOFF2."""
+    fdir = Path(__file__).resolve().parent / "assets" / "fonts"
+    specs = (
+        ("Plus Jakarta Sans", 600, "plus-jakarta-sans-600.woff2"),
+        ("Plus Jakarta Sans", 700, "plus-jakarta-sans-700.woff2"),
+        ("Plus Jakarta Sans", 800, "plus-jakarta-sans-800.woff2"),
+        ("JetBrains Mono", 500, "jetbrains-mono-500.woff2"),
+        ("JetBrains Mono", 700, "jetbrains-mono-700.woff2"),
+        ("JetBrains Mono", 800, "jetbrains-mono-800.woff2"),
+    )
+    rules: List[str] = []
+    for fam, wt, fname in specs:
+        fp = fdir / fname
+        if fp.exists():
+            rules.append(
+                f"@font-face{{font-family:'{fam}';font-style:normal;font-weight:{wt};"
+                f"font-display:block;src:url('{fp.resolve().as_uri()}') format('woff2');}}"
+            )
+    return "\n  ".join(rules)
+
+
 def _get_lw_charts_inline_tag() -> str:
     js_path = Path(__file__).resolve().parent / "assets" / "lightweight-charts.standalone.production.js"
     if js_path.exists():
@@ -469,9 +491,14 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
 
     candles = item["candles"]
     closes = [c["close"] for c in candles]
-    emas = _compute_ema(closes, period=20)
+    emas9 = _compute_ema(closes, period=9)
+    emas20 = _compute_ema(closes, period=20)
     last_bar = candles[-1]
-    last_ema = emas[-1] if emas else last_bar["close"]
+    fonts_css = _get_local_fonts_css()
+
+    # Dynamic ticker size so long 1000x meme tickers never collide with top-right status pill
+    ticker_len = len(ticker)
+    ticker_font_px = 44 if ticker_len <= 7 else (38 if ticker_len <= 10 else 32)
 
     # Determine key bar timestamps for boxes/beacons/callouts
     det_ts = item["detected_at"]
@@ -504,7 +531,7 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
         if variant == "EARLY_R2" and r2_hit_idx is None:
             r2_hit_idx = peak_idx
 
-    # Status pill, canvas ambient glow, brand strip right metric, slim 2-line bento cards, CTA
+    # Status pill, canvas ambient glow, brand strip right metric, pro 2-line bento cards (with micro-pills & left accent bar), CTA
     header_handle_html = ""
     if variant == "EARLY_R2":
         canvas_glow_cls = "glow-emerald"
@@ -517,17 +544,20 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
             f'<div class="br-sub">R2 REACHED</div>'
             f"</div>"
         )
+        # (label, value, micro_pill_text, card_extra_cls, accent_cls, val_cls, pill_cls)
         bento_cards = [
-            ("MILESTONE", f"R2 Reached · {_fmt_price_adaptive(r2['price'])}", "", "", "val-emerald", ""),
-            ("SCAN REFERENCE", _fmt_price_adaptive(ref_p), "", "", "val-white", ""),
-            ("INVALIDATION", f"{_fmt_price_adaptive(sl_p)} (-{item['risk_pct']:.1f}%) · Intact", "", "", "val-red", ""),
-            ("EXTENDED MAP", "R3–R5 Tracking Live", "", "bcard-gold", "val-gold", ""),
+            ("MILESTONE", "R2 Reached", _fmt_price_adaptive(r2["price"]), "", "acc-emerald", "val-emerald", "mp-emerald"),
+            ("SCAN REFERENCE", _fmt_price_adaptive(ref_p), "LOCKED UTC", "", "acc-slate", "val-white", "mp-slate"),
+            ("INVALIDATION", _fmt_price_adaptive(sl_p), f"-{item['risk_pct']:.1f}% · INTACT", "", "acc-red", "val-red", "mp-red"),
+            ("EXTENDED MAP", "R3–R5 Live", f"UP TO +{r5['pct']:.1f}%", "bcard-gold", "acc-gold", "val-gold", "mp-gold"),
         ]
         cta_cls = "cta-outline-gold"
         cta_html = (
-            f'<span class="cta-gold-txt">R3–R5 Extended Map (+{r5["pct"]:.1f}%)</span>'
+            f'<span class="cta-chip">R3–R5 EXTENDED MAP · +{r5["pct"]:.1f}%</span>'
             f'<span class="cta-arrow">→</span>'
-            f'<span class="cta-white-txt">Bull Engine Live Dashboard · @bcs_scn bio</span>'
+            f'<span class="cta-white-txt">Bull Engine Live Dashboard</span>'
+            f'<span class="cta-sep">·</span>'
+            f'<span class="cta-gold-txt">@bcs_scn bio</span>'
         )
     elif variant == "EARLY_PEAK":
         canvas_glow_cls = "glow-gold"
@@ -540,10 +570,10 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
             f"</div>"
         )
         bento_cards = [
-            ("FINAL STATUS", f"Closed · {item['max_r_cleared']}", "", "", "val-emerald", ""),
-            ("PEAK MOVE", f"{_fmt_price_adaptive(ref_p)} → {_fmt_price_adaptive(peak_p)}", "", "", "val-gold", ""),
-            ("INVALIDATION", f"{_fmt_price_adaptive(sl_p)} (-{item['risk_pct']:.1f}%) Logged", "", "", "val-red", ""),
-            ("RANGE RATIO", f"{item['range_ratio']:.1f}× Move / Floor", "", "", "val-white", ""),
+            ("FINAL STATUS", f"Closed · {item['max_r_cleared']}", item["hold_time"], "", "acc-emerald", "val-emerald", "mp-emerald"),
+            ("PEAK MOVE", f"{_fmt_price_adaptive(ref_p)} → {_fmt_price_adaptive(peak_p)}", "", "", "acc-gold", "val-gold", ""),
+            ("INVALIDATION", _fmt_price_adaptive(sl_p), f"-{item['risk_pct']:.1f}% · LOGGED", "", "acc-red", "val-red", "mp-red"),
+            ("RANGE RATIO", f"{item['range_ratio']:.1f}×", "MOVE / FLOOR", "", "acc-slate", "val-white", "mp-slate"),
         ]
         cta_cls = "cta-solid-gold"
         cta_html = '<span>100% Resistance &amp; Invalidation Logged · @bcs_scn bio</span>'
@@ -551,28 +581,36 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
         canvas_glow_cls = "glow-gold"
         pill_cls = "pill-gold"
         pill_txt = "RESISTANCE MAP"
-        brand_right_html = '<div class="br-live">LIVE RESISTANCE LOG</div>'
+        brand_right_html = (
+            '<div class="br-live-wrap">'
+            '<span class="br-live-dot"></span>'
+            '<span class="br-live">LIVE RESISTANCE LOG</span>'
+            "</div>"
+        )
         bento_cards = [
-            ("SCAN REFERENCE", _fmt_price_adaptive(ref_p), "", "", "val-white", ""),
-            ("INVALIDATION", f"{_fmt_price_adaptive(sl_p)} (-{item['risk_pct']:.1f}%)", "", "", "val-red", ""),
-            ("R1 RESISTANCE", _fmt_price_adaptive(r1["price"]), f"+{r1['pct']:.1f}% · {r1['r_mult']:.1f}R", "", "val-white", "binline-gold"),
-            ("R2 RESISTANCE", _fmt_price_adaptive(r2["price"]), f"+{r2['pct']:.1f}% · {r2['r_mult']:.1f}R", "bcard-gold", "val-gold", "binline-gold-soft"),
+            ("SCAN REFERENCE", _fmt_price_adaptive(ref_p), "LOCKED UTC", "", "acc-slate", "val-white", "mp-slate"),
+            ("INVALIDATION", _fmt_price_adaptive(sl_p), f"-{item['risk_pct']:.1f}% FLOOR", "", "acc-red", "val-red", "mp-red"),
+            ("R1 RESISTANCE", _fmt_price_adaptive(r1["price"]), f"+{r1['pct']:.1f}% · {r1['r_mult']:.1f}R", "", "acc-emerald", "val-white", "mp-gold"),
+            ("R2 RESISTANCE", _fmt_price_adaptive(r2["price"]), f"+{r2['pct']:.1f}% · {r2['r_mult']:.1f}R", "bcard-gold", "acc-gold", "val-gold", "mp-gold-strong"),
         ]
         cta_cls = "cta-outline-gold"
         cta_html = (
-            f'<span class="cta-gold-txt">R3–R5 Extended Map (+{r5["pct"]:.1f}%)</span>'
+            f'<span class="cta-chip">R3–R5 EXTENDED MAP · +{r5["pct"]:.1f}%</span>'
             f'<span class="cta-arrow">→</span>'
-            f'<span class="cta-white-txt">Bull Engine Live Dashboard · @bcs_scn bio</span>'
+            f'<span class="cta-white-txt">Bull Engine Live Dashboard</span>'
+            f'<span class="cta-sep">·</span>'
+            f'<span class="cta-gold-txt">@bcs_scn bio</span>'
         )
 
     bento_html = "".join(
-        f'<div class="bcard {cls_extra}">'
-        f'<div class="blbl{" blbl-gold" if cls_extra == "bcard-gold" else ""}">{html.escape(lbl)}</div>'
+        f'<div class="bcard {acc_cls} {cls_extra}">'
+        f'<div class="blbl{" blbl-gold" if cls_extra == "bcard-gold" else ""}">'
+        f'<span class="bdot"></span>{html.escape(lbl)}</div>'
         f'<div class="brow">'
         f'<span class="bval {val_cls}">{html.escape(val)}</span>'
-        + (f'<span class="binline {inl_cls}">{html.escape(inl)}</span>' if inl else "")
+        + (f'<span class="mpill {mp_cls}">{html.escape(mp_txt)}</span>' if mp_txt else "")
         + "</div></div>"
-        for lbl, val, inl, cls_extra, val_cls, inl_cls in bento_cards
+        for lbl, val, mp_txt, cls_extra, acc_cls, val_cls, mp_cls in bento_cards
     )
 
     if item["icon_b64"]:
@@ -598,7 +636,7 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     # Whitespace padding bars: left rail space so candles NEVER overlap left labels + clean right breathing room
     step_sec = (candles[-1]["time"] - candles[-2]["time"]) if len(candles) >= 2 else (3600 if tf == "1H" else 900)
     step_sec = max(60, int(step_sec))
-    left_pad = max(11, int(round(len(candles) * 0.21)))
+    left_pad = max(11, int(round(len(candles) * 0.22)))
     right_pad = 10 if variant == "RESISTANCE_MAP" else 6
     ws_head = [{"time": int(candles[0]["time"] - step_sec * i)} for i in range(left_pad, 0, -1)]
     ws_tail = [{"time": int(candles[-1]["time"] + step_sec * i)} for i in range(1, right_pad + 1)]
@@ -626,11 +664,12 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
             {
                 "time": c["time"],
                 "value": c["volume"],
-                "color": "rgba(16,185,129,0.42)" if c["close"] >= c["open"] else "rgba(239,68,68,0.42)",
+                "color": "rgba(22,199,132,0.28)" if c["close"] >= c["open"] else "rgba(234,57,67,0.28)",
             }
             for c in candles
         ],
-        "ema20": [{"time": candles[i]["time"], "value": emas[i]} for i in range(len(candles))],
+        "ema9": [{"time": candles[i]["time"], "value": emas9[i]} for i in range(len(candles))],
+        "ema20": [{"time": candles[i]["time"], "value": emas20[i]} for i in range(len(candles))],
         "rallyArea": rally_area,
         "wsHead": ws_head,
         "wsTail": ws_tail,
@@ -660,15 +699,17 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
 <meta name="viewport" content="width={CARD_WIDTH}, height={CARD_HEIGHT}, initial-scale=1.0" />
 {_get_lw_charts_inline_tag()}
 <style>
+  {fonts_css}
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   html, body {{
     width: {CARD_WIDTH}px;
     height: {CARD_HEIGHT}px;
-    background: #06080D;
+    background: #05070B;
     color: #F8FAFC;
-    font-family: 'Inter', 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: 'Plus Jakarta Sans', 'Inter', 'Noto Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     overflow: hidden;
     -webkit-font-smoothing: antialiased;
+    text-rendering: geometricPrecision;
   }}
   .canvas {{
     width: 1200px;
@@ -681,18 +722,20 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   }}
   .glow-gold {{
     background:
-      radial-gradient(ellipse 560px 310px at 84% 4%, rgba(245,166,35,0.14), transparent 72%),
-      radial-gradient(ellipse 360px 220px at 14% 6%, rgba(56,189,248,0.04), transparent 70%),
-      #06080D;
+      radial-gradient(ellipse 640px 340px at 84% 3%, rgba(245,166,35,0.16), transparent 72%),
+      radial-gradient(ellipse 420px 240px at 14% 6%, rgba(56,189,248,0.06), transparent 72%),
+      radial-gradient(ellipse 900px 520px at 50% 52%, rgba(15,23,42,0.45), transparent 75%),
+      #05070B;
   }}
   .glow-emerald {{
     background:
-      radial-gradient(ellipse 600px 340px at 82% 4%, rgba(16,185,129,0.18), transparent 72%),
-      radial-gradient(ellipse 360px 220px at 14% 6%, rgba(56,189,248,0.04), transparent 70%),
-      #06080D;
+      radial-gradient(ellipse 680px 360px at 82% 3%, rgba(22,199,132,0.20), transparent 72%),
+      radial-gradient(ellipse 420px 240px at 14% 6%, rgba(56,189,248,0.06), transparent 72%),
+      radial-gradient(ellipse 900px 520px at 50% 52%, rgba(15,23,42,0.45), transparent 75%),
+      #05070B;
   }}
 
-  /* 1. Top Header (~6.3% = 94px) */
+  /* 1. Top Header (~6.1% = 92px) */
   .header {{
     height: 92px;
     display: flex;
@@ -714,8 +757,9 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     flex-shrink: 0;
   }}
   .header-handle {{
-    font-size: 19px;
-    font-weight: 600;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 16px;
+    font-weight: 500;
     color: #94A3B8;
     letter-spacing: 0.2px;
   }}
@@ -724,13 +768,13 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     height: 68px;
     border-radius: 50%;
     overflow: hidden;
-    border: 2px solid rgba(148,163,184,0.30);
-    background: #0B1120;
+    border: 2px solid rgba(255,255,255,0.16);
+    background: linear-gradient(145deg, #131B2E, #080C14);
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    box-shadow: 0 0 22px rgba(245,166,35,0.16), inset 0 1px 0 rgba(255,255,255,0.16);
+    box-shadow: 0 0 0 4px rgba(245,166,35,0.08), 0 8px 22px rgba(0,0,0,0.55);
   }}
   .coin-icon-img {{
     width: 100%;
@@ -738,12 +782,13 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     object-fit: cover;
   }}
   .coin-monogram {{
-    border: 2.5px solid #F5A623;
-    font-weight: 900;
-    color: #FCD34D;
-    letter-spacing: 0.5px;
-    background: radial-gradient(circle at 30% 25%, #232D42, #070A10);
-    box-shadow: 0 0 22px rgba(245,166,35,0.28);
+    border: 2.2px solid #F5A623;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-weight: 800;
+    color: #FDE08D;
+    letter-spacing: 0.4px;
+    background: radial-gradient(circle at 32% 24%, #26324B, #070A12);
+    box-shadow: 0 0 0 4px rgba(245,166,35,0.12), 0 0 24px rgba(245,166,35,0.26);
   }}
   .ticker-block {{
     display: flex;
@@ -751,83 +796,100 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     gap: 4px;
   }}
   .ticker-main {{
-    font-size: 44px;
-    font-weight: 900;
-    letter-spacing: -0.9px;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: {ticker_font_px}px;
+    font-weight: 800;
+    letter-spacing: -1.1px;
     line-height: 1.02;
     color: #FFFFFF;
   }}
   .ticker-sub {{
-    font-size: 16.5px;
-    font-weight: 600;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14.5px;
+    font-weight: 500;
     letter-spacing: 0.9px;
-    color: #94A3B8;
+    color: #8B9BB4;
   }}
   .status-pill {{
     padding: 13px 28px;
     border-radius: 999px;
-    font-size: 17.5px;
-    font-weight: 900;
-    letter-spacing: 0.85px;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 16.5px;
+    font-weight: 800;
+    letter-spacing: 1px;
     text-transform: uppercase;
     white-space: nowrap;
   }}
   .pill-gold {{
-    background: linear-gradient(180deg, #FCE08B 0%, #F5A623 58%, #D9860F 100%);
-    color: #080B11;
-    box-shadow: 0 0 28px rgba(245,166,35,0.42), 0 4px 14px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.50);
+    background: linear-gradient(180deg, #FDE396 0%, #F5A623 54%, #D9820B 100%);
+    color: #070A10;
+    box-shadow: 0 0 32px rgba(245,166,35,0.44), 0 6px 18px rgba(0,0,0,0.48), inset 0 1.5px 0 rgba(255,255,255,0.58);
   }}
   .pill-emerald {{
-    background: linear-gradient(180deg, #5EEAD4 0%, #22C58B 52%, #059669 100%);
-    color: #04130D;
-    box-shadow: 0 0 32px rgba(16,185,129,0.50), 0 4px 14px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.50);
+    background: linear-gradient(180deg, #6FF2BE 0%, #16C784 54%, #099A62 100%);
+    color: #03140D;
+    box-shadow: 0 0 34px rgba(22,199,132,0.50), 0 6px 18px rgba(0,0,0,0.48), inset 0 1.5px 0 rgba(255,255,255,0.55);
   }}
 
-  /* 2. Expanded Seamless Dark Terminal Chart (~62% = 925px) */
+  /* 2. Expanded Seamless Glassmorphic Terminal Chart (~62% = 925px) */
   .chart-panel {{
     flex: 1;
     min-height: 890px;
-    background: linear-gradient(180deg, #0A0F18 0%, #070B12 100%);
-    border: 1.5px solid #1E283B;
+    background: linear-gradient(180deg, #0A0F1A 0%, #070B12 100%);
+    border: 1.2px solid rgba(148,163,184,0.16);
     border-radius: 20px;
     display: flex;
     flex-direction: column;
     overflow: hidden;
     position: relative;
-    box-shadow: 0 12px 36px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.03);
+    box-shadow: 0 18px 46px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.06);
+  }}
+  .chart-panel::before {{
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 12%;
+    right: 12%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.22), transparent);
+    z-index: 30;
+    pointer-events: none;
   }}
   .chart-topbar {{
     height: 46px;
-    padding: 4px 20px 0 20px;
+    padding: 5px 20px 0 20px;
     background: transparent;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-family: 'DejaVu Sans Mono', 'JetBrains Mono', monospace;
-    font-size: 13.5px;
-    font-weight: 600;
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 13px;
+    font-weight: 500;
     flex-shrink: 0;
   }}
   .tb-left {{
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 15px;
     color: #CBD5E1;
   }}
-  .tb-sym {{ color: #E2E8F0; font-weight: 700; letter-spacing: 0.4px; }}
-  .tb-ohlc span {{ color: #64748B; margin-right: 4px; }}
-  .tb-ohlc b {{ color: #CBD5E1; margin-right: 10px; font-weight: 600; }}
-  .tb-ema {{ display: inline-flex; align-items: center; gap: 6px; color: #CBD5E1; }}
-  .tb-ema-dash {{ display: inline-block; width: 12px; height: 2px; background: #F5A623; border-radius: 1px; }}
+  .tb-sym {{ color: #F1F5F9; font-weight: 700; letter-spacing: 0.35px; }}
+  .tb-ohlc span {{ color: #64748B; margin-right: 4px; font-weight: 500; }}
+  .tb-ohlc b {{ color: #CBD5E1; margin-right: 10px; font-weight: 700; }}
+  .tb-ema-group {{ display: inline-flex; align-items: center; gap: 12px; }}
+  .tb-ema {{ display: inline-flex; align-items: center; gap: 5px; color: #CBD5E1; font-size: 12.5px; }}
+  .tb-ema9-dash {{ display: inline-block; width: 11px; height: 2px; background: #38BDF8; border-radius: 1px; }}
+  .tb-ema20-dash {{ display: inline-block; width: 12px; height: 2.5px; background: #F5A623; border-radius: 1px; }}
   .tb-scan {{
-    color: #F5C36A;
+    color: #F6CA73;
     background: rgba(245,166,35,0.09);
-    border: 1px solid rgba(245,166,35,0.28);
-    padding: 4px 10px;
+    border: 1px solid rgba(245,166,35,0.30);
+    padding: 4px 11px;
     border-radius: 7px;
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 700;
-    letter-spacing: 0.4px;
+    letter-spacing: 0.45px;
   }}
   #chart-stage {{
     flex: 1;
@@ -856,9 +918,47 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     left: 0;
     top: 0;
     bottom: 29px;
-    background: linear-gradient(90deg, #090D15 0%, #090D15 84%, rgba(9,13,21,0) 100%);
+    background: linear-gradient(90deg, #080C14 0%, #080C14 84%, rgba(8,12,20,0) 100%);
     z-index: 12;
   }}
+  .left-time-mask {{
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 28px;
+    background: linear-gradient(90deg, #070B12 0%, #070B12 86%, rgba(7,11,18,0) 100%);
+    z-index: 15;
+  }}
+  .right-vol-mask {{
+    position: absolute;
+    bottom: 29px;
+    background: linear-gradient(180deg, rgba(7,11,18,0) 0%, rgba(7,11,18,0.92) 26%, #070B12 100%);
+    z-index: 15;
+  }}
+  .vol-divider {{
+    position: absolute;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(148,163,184,0.06), rgba(148,163,184,0.14) 50%, rgba(148,163,184,0.06));
+    z-index: 14;
+  }}
+  .zone-glow {{
+    position: absolute;
+    pointer-events: none;
+    z-index: 8;
+  }}
+  .zg-gold {{
+    height: 12px;
+    background: linear-gradient(180deg, rgba(245,166,35,0.10) 0%, rgba(245,166,35,0) 100%);
+  }}
+  .zg-emerald {{
+    height: 14px;
+    background: linear-gradient(180deg, rgba(22,199,132,0.13) 0%, rgba(22,199,132,0) 100%);
+  }}
+  .zg-red {{
+    height: 18px;
+    background: linear-gradient(180deg, rgba(234,57,67,0.11) 0%, rgba(234,57,67,0) 100%);
+  }}
+
   .left-lvl {{
     position: absolute;
     left: 6px;
@@ -866,55 +966,95 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     text-align: right;
     z-index: 18;
     line-height: 1.15;
-    font-family: 'Inter', 'Noto Sans', sans-serif;
+    font-family: 'Plus Jakarta Sans', sans-serif;
   }}
   .left-lvl-title {{
-    font-size: 15px;
+    font-size: 14.5px;
     font-weight: 800;
-    letter-spacing: 0.3px;
+    letter-spacing: 0.4px;
     white-space: nowrap;
   }}
   .left-lvl-pct {{
-    font-family: 'DejaVu Sans Mono', 'JetBrains Mono', monospace;
-    font-size: 13px;
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 12.5px;
     font-weight: 700;
     margin-top: 2px;
-    opacity: 0.92;
+    opacity: 0.94;
   }}
-  .ll-gold .left-lvl-title {{ color: #F5B83D; }}
+  .ll-gold .left-lvl-title {{ color: #F6BD47; }}
   .ll-gold .left-lvl-pct {{ color: #E2AE4B; }}
-  .ll-emerald .left-lvl-title {{ color: #34D399; }}
-  .ll-emerald .left-lvl-pct {{ color: #34D399; }}
-  .ll-white .left-lvl-title {{ color: #F8FAFC; letter-spacing: 0.5px; }}
-  .ll-red .left-lvl-title {{ color: #F87171; font-size: 14px; }}
+  .ll-emerald .left-lvl-title {{ color: #2EE59D; }}
+  .ll-emerald .left-lvl-pct {{ color: #2EE59D; }}
+  .ll-white .left-lvl-title {{ color: #F8FAFC; letter-spacing: 0.55px; }}
+  .ll-red .left-lvl-title {{ color: #F87171; font-size: 13.5px; }}
   .ll-red .left-lvl-pct {{ color: #F87171; }}
+
+  /* Custom Zero-Collision Rounded Right Y-Axis Price Pills */
+  .rp-pill {{
+    position: absolute;
+    transform: translateY(-50%);
+    height: 25px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+    font-weight: 800;
+    letter-spacing: -0.2px;
+    z-index: 25;
+    box-shadow: 0 0 0 3.5px #080C14, 0 4px 12px rgba(0,0,0,0.55);
+    white-space: nowrap;
+  }}
+  .rp-gold {{
+    background: linear-gradient(180deg, #FBD16A 0%, #F5A623 100%);
+    color: #070A10;
+    box-shadow: 0 0 0 3.5px #080C14, 0 0 14px rgba(245,166,35,0.28), inset 0 1px 0 rgba(255,255,255,0.45);
+  }}
+  .rp-emerald {{
+    background: linear-gradient(180deg, #4AE5A8 0%, #16C784 100%);
+    color: #03140D;
+    box-shadow: 0 0 0 3.5px #080C14, 0 0 14px rgba(22,199,132,0.32), inset 0 1px 0 rgba(255,255,255,0.45);
+  }}
+  .rp-white {{
+    background: linear-gradient(180deg, #FFFFFF 0%, #E2E8F0 100%);
+    color: #070A10;
+    box-shadow: 0 0 0 3.5px #080C14, 0 4px 12px rgba(0,0,0,0.50);
+  }}
+  .rp-red {{
+    background: linear-gradient(180deg, #F85C66 0%, #DC2626 100%);
+    color: #FFFFFF;
+    box-shadow: 0 0 0 3.5px #080C14, 0 0 12px rgba(234,57,67,0.28), inset 0 1px 0 rgba(255,255,255,0.25);
+  }}
 
   .scan-ref-box {{
     position: absolute;
-    background: rgba(245, 166, 35, 0.11);
-    border: 1.5px solid rgba(245, 166, 35, 0.72);
-    border-radius: 7px;
+    background: linear-gradient(180deg, rgba(245, 166, 35, 0.13) 0%, rgba(245, 166, 35, 0.06) 100%);
+    border: 1.5px solid rgba(245, 166, 35, 0.78);
+    border-radius: 8px;
     z-index: 14;
-    box-shadow: inset 0 0 18px rgba(245,166,35,0.08);
+    box-shadow: 0 0 22px rgba(245,166,35,0.10), inset 0 0 16px rgba(245,166,35,0.08);
   }}
   .scan-ref-box-lbl {{
     position: absolute;
     left: 50%;
     top: -23px;
     transform: translateX(-50%);
-    font-size: 13.5px;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 13px;
     font-weight: 800;
-    letter-spacing: 0.6px;
-    color: #F5B83D;
+    letter-spacing: 0.75px;
+    color: #F6BD47;
     white-space: nowrap;
-    text-shadow: 0 1px 6px rgba(0,0,0,0.9);
+    text-shadow: 0 2px 8px rgba(0,0,0,0.95);
   }}
   .vol-tag {{
     position: absolute;
-    font-family: 'Inter', 'Noto Sans', sans-serif;
-    font-size: 12px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
     font-weight: 700;
-    letter-spacing: 0.8px;
+    letter-spacing: 1px;
     color: #64748B;
     z-index: 18;
   }}
@@ -923,58 +1063,77 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     inset: 0;
     z-index: 22;
     overflow: visible;
+    shape-rendering: geometricPrecision;
   }}
   .callout-card {{
     position: absolute;
     z-index: 26;
-    border-radius: 10px;
+    border-radius: 11px;
     padding: 8px 18px;
     text-align: center;
     white-space: nowrap;
+    backdrop-filter: blur(8px);
   }}
   .cc-emerald {{
-    background: rgba(7, 36, 27, 0.92);
-    border: 1.6px solid #34D399;
-    box-shadow: 0 6px 24px rgba(16,185,129,0.30);
+    background: linear-gradient(180deg, rgba(8, 42, 31, 0.94) 0%, rgba(5, 28, 21, 0.96) 100%);
+    border: 1.5px solid #2EE59D;
+    box-shadow: 0 8px 28px rgba(22,199,132,0.34), inset 0 1px 0 rgba(111,242,190,0.28);
   }}
   .cc-emerald .cc-main {{
-    font-size: 20px;
-    font-weight: 900;
-    color: #4AE3A5;
-    letter-spacing: 0.4px;
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 19px;
+    font-weight: 800;
+    color: #5CF2B8;
+    letter-spacing: 0.2px;
   }}
   .cc-gold {{
-    background: rgba(22, 17, 10, 0.94);
-    border: 1.6px solid #F5A623;
-    box-shadow: 0 6px 26px rgba(245,166,35,0.32);
+    background: linear-gradient(180deg, rgba(28, 21, 11, 0.95) 0%, rgba(16, 12, 7, 0.97) 100%);
+    border: 1.5px solid #F5A623;
+    box-shadow: 0 8px 30px rgba(245,166,35,0.36), inset 0 1px 0 rgba(253,224,141,0.28);
     padding: 9px 20px;
   }}
   .cc-gold .cc-main {{
-    font-size: 20px;
-    font-weight: 900;
-    color: #FCD34D;
-    letter-spacing: 0.4px;
-    line-height: 1.15;
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 19px;
+    font-weight: 800;
+    color: #FDE08D;
+    letter-spacing: 0.2px;
+    line-height: 1.18;
   }}
   .cc-gold .cc-sub {{
-    font-family: 'DejaVu Sans Mono', 'JetBrains Mono', monospace;
-    font-size: 15.5px;
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 14.5px;
     font-weight: 700;
     color: #CBD5E1;
     margin-top: 2px;
   }}
 
-  /* 3. Middle Brand Profile Bar (~5.1% = 76px) */
+  /* 3. Middle Brand Profile Bar (~5.2% = 78px) */
   .brand-bar {{
-    height: 76px;
-    background: linear-gradient(180deg, #0D121D 0%, #090D16 100%);
-    border: 1.2px solid #1E283B;
+    height: 78px;
+    background: linear-gradient(180deg, #0E1422 0%, #090D16 100%);
+    border: 1.2px solid rgba(148,163,184,0.16);
     border-radius: 15px;
     padding: 0 22px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex-shrink: 0;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,255,255,0.06);
+  }}
+  .brand-bar::before {{
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 16%;
+    right: 16%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(245,166,35,0.35), transparent);
   }}
   .brand-left {{
     display: flex;
@@ -982,18 +1141,18 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     gap: 15px;
   }}
   .bull-logo {{
-    width: 54px;
-    height: 54px;
+    width: 58px;
+    height: 58px;
     border-radius: 50%;
     object-fit: cover;
     flex-shrink: 0;
-    box-shadow: 0 0 18px rgba(245,166,35,0.30);
+    filter: drop-shadow(0 0 12px rgba(245,166,35,0.36));
   }}
   .bull-mono {{
     background: #0B0F17;
     border: 2px solid #F5A623;
     color: #F5A623;
-    font-weight: 900;
+    font-weight: 800;
     font-size: 24px;
     display: flex;
     align-items: center;
@@ -1002,48 +1161,84 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   .brand-stack {{
     display: flex;
     flex-direction: column;
-    gap: 1px;
+    gap: 2px;
+  }}
+  .brand-title-row {{
+    display: flex;
+    align-items: center;
+    gap: 9px;
   }}
   .brand-name {{
+    font-family: 'Plus Jakarta Sans', sans-serif;
     font-size: 21px;
-    font-weight: 900;
+    font-weight: 800;
     letter-spacing: 0.7px;
-    color: #F5B83D;
+    background: linear-gradient(180deg, #FDE293 0%, #F5A623 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
     line-height: 1.15;
   }}
+  .brand-official {{
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    color: #F5C36A;
+    background: rgba(245,166,35,0.12);
+    border: 1px solid rgba(245,166,35,0.34);
+    padding: 2px 7px;
+    border-radius: 999px;
+  }}
   .brand-handle {{
-    font-size: 16px;
-    font-weight: 600;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14.5px;
+    font-weight: 500;
     color: #94A3B8;
   }}
+  .br-live-wrap {{
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }}
+  .br-live-dot {{
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #F5A623;
+    box-shadow: 0 0 10px rgba(245,166,35,0.85);
+  }}
   .br-live {{
-    font-size: 18px;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 16.5px;
     font-weight: 800;
-    letter-spacing: 0.9px;
-    color: #D4B878;
+    letter-spacing: 1px;
+    color: #DEC181;
   }}
   .br-stack {{
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    line-height: 1.05;
+    line-height: 1.02;
   }}
   .br-big {{
-    font-size: 32px;
-    font-weight: 900;
-    letter-spacing: -0.5px;
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 31px;
+    font-weight: 800;
+    letter-spacing: -0.8px;
   }}
   .br-sub {{
-    font-size: 13px;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 12px;
     font-weight: 700;
-    letter-spacing: 0.9px;
+    letter-spacing: 1.1px;
     color: #94A3B8;
-    margin-top: 3px;
+    margin-top: 4px;
   }}
-  .br-emerald {{ color: #34D399; }}
-  .br-gold {{ color: #FBBF24; }}
+  .br-emerald {{ color: #2EE59D; }}
+  .br-gold {{ color: #FCD34D; }}
 
-  /* 4. Bottom Slim 2-Line 2x2 Bento Grid (~12% = 176px) */
+  /* 4. Bottom Slim 2-Line 2x2 Pro Bento Grid (~12% = 176px) */
   .bento-grid {{
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -1051,53 +1246,113 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     flex-shrink: 0;
   }}
   .bcard {{
-    background: linear-gradient(180deg, #101624 0%, #0C111C 100%);
-    border: 1.4px solid #1E283B;
+    background: linear-gradient(180deg, #101726 0%, #0B101B 100%);
+    border: 1.2px solid rgba(148,163,184,0.16);
     border-radius: 14px;
-    padding: 13px 22px;
+    padding: 13px 20px 13px 24px;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 5px;
+    gap: 6px;
     min-height: 82px;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 8px 22px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.05);
   }}
+  .bcard::after {{
+    content: '';
+    position: absolute;
+    left: 8px;
+    top: 15px;
+    bottom: 15px;
+    width: 3.5px;
+    border-radius: 999px;
+  }}
+  .acc-slate::after {{ background: #64748B; }}
+  .acc-red::after {{ background: #EF4444; box-shadow: 0 0 10px rgba(239,68,68,0.55); }}
+  .acc-emerald::after {{ background: #16C784; box-shadow: 0 0 10px rgba(22,199,132,0.55); }}
+  .acc-gold::after {{ background: #F5A623; box-shadow: 0 0 12px rgba(245,166,35,0.65); }}
+
   .bcard-gold {{
-    border: 1.8px solid #F5A623;
-    background: linear-gradient(135deg, rgba(245,166,35,0.14), #101624 72%);
-    box-shadow: 0 0 22px rgba(245,166,35,0.14), inset 0 1px 0 rgba(252,211,77,0.12);
+    border: 1.6px solid rgba(245,166,35,0.82);
+    background: linear-gradient(135deg, rgba(245,166,35,0.14) 0%, #0F1624 68%);
+    box-shadow: 0 0 24px rgba(245,166,35,0.14), inset 0 1px 0 rgba(253,224,141,0.28);
   }}
   .blbl {{
-    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 12px;
     font-weight: 700;
-    letter-spacing: 0.9px;
+    letter-spacing: 1px;
     color: #94A3B8;
     text-transform: uppercase;
   }}
-  .blbl-gold {{ color: #F5B83D; }}
+  .blbl-gold {{ color: #F6BD47; }}
+  .bdot {{
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }}
+  .acc-slate .bdot {{ background: #94A3B8; }}
+  .acc-red .bdot {{ background: #F87171; }}
+  .acc-emerald .bdot {{ background: #2EE59D; }}
+  .acc-gold .bdot {{ background: #FBBF24; }}
+
   .brow {{
     display: flex;
-    align-items: baseline;
-    gap: 12px;
-    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
     white-space: nowrap;
   }}
   .bval {{
-    font-family: 'Inter', 'Noto Sans', sans-serif;
-    font-size: 26px;
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 25px;
     font-weight: 800;
-    line-height: 1.1;
-    letter-spacing: -0.3px;
+    line-height: 1.08;
+    letter-spacing: -0.5px;
   }}
-  .binline {{
-    font-size: 18px;
+  .mpill {{
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 13.5px;
     font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 7px;
     letter-spacing: 0.1px;
   }}
-  .binline-gold {{ color: #F5A623; }}
-  .binline-gold-soft {{ color: #E8BA62; }}
+  .mp-slate {{
+    background: rgba(148,163,184,0.10);
+    border: 1px solid rgba(148,163,184,0.22);
+    color: #94A3B8;
+  }}
+  .mp-red {{
+    background: rgba(234,57,67,0.13);
+    border: 1px solid rgba(248,113,113,0.34);
+    color: #FCA5A5;
+  }}
+  .mp-emerald {{
+    background: rgba(22,199,132,0.13);
+    border: 1px solid rgba(46,229,157,0.34);
+    color: #6EE7B7;
+  }}
+  .mp-gold {{
+    background: rgba(245,166,35,0.12);
+    border: 1px solid rgba(245,166,35,0.32);
+    color: #F6CA73;
+  }}
+  .mp-gold-strong {{
+    background: rgba(245,166,35,0.20);
+    border: 1px solid rgba(251,191,36,0.52);
+    color: #FDE08D;
+  }}
   .val-white {{ color: #F8FAFC; }}
-  .val-gold {{ color: #FBBF24; }}
-  .val-emerald {{ color: #34D399; }}
+  .val-gold {{ color: #FCD34D; }}
+  .val-emerald {{ color: #2EE59D; }}
   .val-red {{ color: #F87171; }}
 
   /* 5. Bottom Slim CTA + Micro Footer */
@@ -1108,38 +1363,53 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     flex-shrink: 0;
   }}
   .cta-bar {{
-    border-radius: 12px;
-    padding: 13px 22px;
+    border-radius: 13px;
+    padding: 12px 20px;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 9px;
-    font-size: 17px;
-    font-weight: 800;
+    gap: 10px;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
     letter-spacing: 0.15px;
   }}
   .cta-outline-gold {{
-    background: linear-gradient(90deg, rgba(245,166,35,0.06), rgba(245,166,35,0.14), rgba(245,166,35,0.06));
-    border: 1.6px solid rgba(245,166,35,0.72);
-    box-shadow: 0 0 18px rgba(245,166,35,0.10);
+    background: linear-gradient(90deg, rgba(245,166,35,0.05), rgba(245,166,35,0.13) 50%, rgba(245,166,35,0.05));
+    border: 1.4px solid rgba(245,166,35,0.65);
+    box-shadow: 0 0 22px rgba(245,166,35,0.10), inset 0 1px 0 rgba(253,224,141,0.14);
+  }}
+  .cta-chip {{
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 13px;
+    font-weight: 800;
+    color: #070A10;
+    background: linear-gradient(180deg, #FBD674 0%, #F5A623 100%);
+    padding: 4px 11px;
+    border-radius: 7px;
+    letter-spacing: 0.25px;
   }}
   .cta-solid-gold {{
-    background: linear-gradient(180deg, #FBD674 0%, #F5A623 55%, #DE8D12 100%);
+    background: linear-gradient(180deg, #FDE290 0%, #F5A623 54%, #DC880D 100%);
     border: none;
-    color: #080B11;
-    font-weight: 900;
-    font-size: 18px;
-    box-shadow: 0 4px 24px rgba(245,166,35,0.30), inset 0 1px 0 rgba(255,255,255,0.45);
+    color: #070A10;
+    font-weight: 800;
+    font-size: 17.5px;
+    padding: 13px 22px;
+    box-shadow: 0 6px 26px rgba(245,166,35,0.34), inset 0 1.5px 0 rgba(255,255,255,0.52);
   }}
-  .cta-gold-txt {{ color: #F5B83D; }}
-  .cta-arrow {{ color: #F5A623; font-weight: 900; }}
-  .cta-white-txt {{ color: #F8FAFC; }}
+  .cta-gold-txt {{ color: #F6BD47; font-weight: 700; }}
+  .cta-arrow {{ color: #F5A623; font-weight: 800; }}
+  .cta-sep {{ color: #64748B; }}
+  .cta-white-txt {{ color: #F8FAFC; font-weight: 800; }}
   .micro-footer {{
     text-align: center;
-    font-size: 13px;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 12.5px;
     font-weight: 600;
     color: #64748B;
-    letter-spacing: 0.3px;
+    letter-spacing: 0.35px;
   }}
 </style>
 </head>
@@ -1169,7 +1439,10 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
           <span>L</span><b>{_fmt_price_adaptive(last_bar['low'])}</b>
           <span>C</span><b>{_fmt_price_adaptive(last_bar['close'])}</b>
         </span>
-        <span class="tb-ema"><i class="tb-ema-dash"></i>EMA 20</span>
+        <span class="tb-ema-group">
+          <span class="tb-ema"><i class="tb-ema9-dash"></i>EMA 9</span>
+          <span class="tb-ema"><i class="tb-ema20-dash"></i>EMA 20</span>
+        </span>
       </div>
       <div class="tb-scan">SCAN: {html.escape(scan_utc)}</div>
     </div>
@@ -1183,7 +1456,10 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     <div class="brand-left">
       {bull_img_html}
       <div class="brand-stack">
-        <div class="brand-name">BULL SCANNER</div>
+        <div class="brand-title-row">
+          <div class="brand-name">BULL SCANNER</div>
+          <span class="brand-official">OFFICIAL</span>
+        </div>
         <div class="brand-handle">@bcs_scn</div>
       </div>
     </div>
@@ -1202,7 +1478,7 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
 
 <script>
 const CFG = {cfg_json};
-(function renderTerminalChart() {{
+function renderTerminalChart() {{
   const chartEl = document.getElementById('chart-el');
   const layer = document.getElementById('callout-layer');
   if (typeof LightweightCharts === 'undefined' || !chartEl) {{
@@ -1216,27 +1492,27 @@ const CFG = {cfg_json};
     width: W,
     height: H,
     layout: {{
-      background: {{ color: '#090D15' }},
-      textColor: '#8B9BB4',
-      fontFamily: "'DejaVu Sans Mono', 'JetBrains Mono', monospace",
-      fontSize: 13.5,
+      background: {{ color: '#080C14' }},
+      textColor: '#7B8CA6',
+      fontFamily: "'JetBrains Mono', 'DejaVu Sans Mono', monospace",
+      fontSize: 12.5,
       attributionLogo: false,
     }},
     grid: {{
-      vertLines: {{ color: 'rgba(30, 40, 59, 0.42)' }},
-      horzLines: {{ color: 'rgba(30, 40, 59, 0.42)' }},
+      vertLines: {{ color: 'rgba(148, 163, 184, 0.055)' }},
+      horzLines: {{ color: 'rgba(148, 163, 184, 0.055)' }},
     }},
     rightPriceScale: {{
-      borderColor: '#1B2538',
+      borderColor: 'rgba(148, 163, 184, 0.14)',
       borderVisible: true,
       autoScale: true,
       entireTextOnly: true,
       ticksVisible: false,
-      minimumWidth: 102,
-      scaleMargins: {{ top: 0.06, bottom: 0.22 }},
+      minimumWidth: 112,
+      scaleMargins: {{ top: 0.06, bottom: 0.19 }},
     }},
     timeScale: {{
-      borderColor: '#1B2538',
+      borderColor: 'rgba(148, 163, 184, 0.14)',
       timeVisible: true,
       secondsVisible: false,
       rightOffset: 2,
@@ -1275,13 +1551,13 @@ const CFG = {cfg_json};
     {{ time: lastT, value: CFG.yMax }},
   ]);
 
-  // Translucent emerald rally gradient fill UNDER candles for EARLY_R2 / EARLY_PEAK
+  // Translucent jade rally gradient fill UNDER candles for EARLY_R2 / EARLY_PEAK
   if (CFG.rallyArea && CFG.rallyArea.length >= 2) {{
     const areaSeries = chart.addAreaSeries({{
-      lineColor: 'rgba(16, 185, 129, 0.0)',
+      lineColor: 'rgba(22, 199, 132, 0.0)',
       lineWidth: 1,
-      topColor: 'rgba(16, 185, 129, 0.28)',
-      bottomColor: 'rgba(16, 185, 129, 0.00)',
+      topColor: 'rgba(22, 199, 132, 0.25)',
+      bottomColor: 'rgba(22, 199, 132, 0.00)',
       priceLineVisible: false,
       lastValueVisible: false,
       crosshairMarkerVisible: false,
@@ -1290,6 +1566,7 @@ const CFG = {cfg_json};
     areaSeries.setData(CFG.rallyArea);
   }}
 
+  // Restrained pro volume histogram (bottom 14%)
   const volSeries = chart.addHistogramSeries({{
     priceFormat: {{ type: 'volume' }},
     priceScaleId: 'vol',
@@ -1297,129 +1574,74 @@ const CFG = {cfg_json};
     priceLineVisible: false,
   }});
   chart.priceScale('vol').applyOptions({{
-    scaleMargins: {{ top: 0.82, bottom: 0.02 }},
+    scaleMargins: {{ top: 0.85, bottom: 0.01 }},
     borderVisible: false,
   }});
   volSeries.setData(CFG.volume);
 
+  // Tuned pro terminal candlesticks (Luminous Jade / Refined Coral Crimson)
   const candleSeries = chart.addCandlestickSeries({{
-    upColor: '#10B981',
-    downColor: '#EF4444',
-    borderUpColor: '#10B981',
-    borderDownColor: '#EF4444',
-    wickUpColor: '#10B981',
-    wickDownColor: '#EF4444',
+    upColor: '#16C784',
+    downColor: '#EA3943',
+    borderUpColor: '#2CE09B',
+    borderDownColor: '#FF5C66',
+    wickUpColor: '#2CE09B',
+    wickDownColor: '#FF5C66',
     priceFormat: priceFmt,
     lastValueVisible: false,
     priceLineVisible: false,
   }});
   candleSeries.setData(CFG.wsHead.concat(CFG.candles, CFG.wsTail));
 
-  const emaSeries = chart.addLineSeries({{
-    color: 'rgba(245, 166, 35, 0.88)',
+  // Dual EMA Ribbon: EMA 20 (authoritative warm gold 2px) + EMA 9 (crisp fast sky-cyan 1px)
+  const ema20Series = chart.addLineSeries({{
+    color: 'rgba(245, 166, 35, 0.92)',
     lineWidth: 2,
     priceLineVisible: false,
     lastValueVisible: false,
     crosshairMarkerVisible: false,
     priceFormat: priceFmt,
   }});
-  emaSeries.setData(CFG.ema20);
+  ema20Series.setData(CFG.ema20);
 
-  // Horizontal Reference & Resistance Lines: title='' keeps right Y-axis pills CLEAN (pure numeric pills!)
+  const ema9Series = chart.addLineSeries({{
+    color: 'rgba(56, 189, 248, 0.85)',
+    lineWidth: 1,
+    priceLineVisible: false,
+    lastValueVisible: false,
+    crosshairMarkerVisible: false,
+    priceFormat: priceFmt,
+  }});
+  ema9Series.setData(CFG.ema9);
+
+  // Horizontal Lines ONLY (axisLabelVisible: false -> replaced by our zero-collision custom rounded pills!)
   candleSeries.createPriceLine({{
     price: CFG.refPrice,
     color: 'rgba(226, 232, 240, 0.78)',
     lineWidth: 2,
     lineStyle: 1,
-    axisLabelVisible: true,
-    axisLabelColor: '#F8FAFC',
-    axisLabelTextColor: '#06080D',
+    axisLabelVisible: false,
     title: '',
   }});
   candleSeries.createPriceLine({{
     price: CFG.invPrice,
-    color: '#EF4444',
+    color: 'rgba(239, 68, 68, 0.88)',
     lineWidth: 2,
     lineStyle: 2,
-    axisLabelVisible: true,
-    axisLabelColor: '#EF4444',
-    axisLabelTextColor: '#FFFFFF',
+    axisLabelVisible: false,
     title: '',
   }});
 
   if (CFG.variant === 'RESISTANCE_MAP') {{
-    candleSeries.createPriceLine({{
-      price: CFG.r1Price,
-      color: '#F5A623',
-      lineWidth: 2,
-      lineStyle: 2,
-      axisLabelVisible: true,
-      axisLabelColor: '#F5A623',
-      axisLabelTextColor: '#06080D',
-      title: '',
-    }});
-    candleSeries.createPriceLine({{
-      price: CFG.r2Price,
-      color: '#F5A623',
-      lineWidth: 2,
-      lineStyle: 2,
-      axisLabelVisible: true,
-      axisLabelColor: '#F5A623',
-      axisLabelTextColor: '#06080D',
-      title: '',
-    }});
+    candleSeries.createPriceLine({{ price: CFG.r1Price, color: 'rgba(245, 166, 35, 0.88)', lineWidth: 2, lineStyle: 2, axisLabelVisible: false, title: '' }});
+    candleSeries.createPriceLine({{ price: CFG.r2Price, color: '#F5A623', lineWidth: 2, lineStyle: 2, axisLabelVisible: false, title: '' }});
   }} else if (CFG.variant === 'EARLY_R2') {{
-    candleSeries.createPriceLine({{
-      price: CFG.r1Price,
-      color: '#F5A623',
-      lineWidth: 2,
-      lineStyle: 2,
-      axisLabelVisible: true,
-      axisLabelColor: '#F5A623',
-      axisLabelTextColor: '#06080D',
-      title: '',
-    }});
-    candleSeries.createPriceLine({{
-      price: CFG.r2Price,
-      color: '#34D399',
-      lineWidth: 2,
-      lineStyle: 2,
-      axisLabelVisible: true,
-      axisLabelColor: '#34D399',
-      axisLabelTextColor: '#04130D',
-      title: '',
-    }});
+    candleSeries.createPriceLine({{ price: CFG.r1Price, color: 'rgba(245, 166, 35, 0.85)', lineWidth: 2, lineStyle: 2, axisLabelVisible: false, title: '' }});
+    candleSeries.createPriceLine({{ price: CFG.r2Price, color: '#2EE59D', lineWidth: 2, lineStyle: 2, axisLabelVisible: false, title: '' }});
   }} else {{
-    candleSeries.createPriceLine({{
-      price: CFG.r1Price,
-      color: '#F5A623',
-      lineWidth: 2,
-      lineStyle: 2,
-      axisLabelVisible: true,
-      axisLabelColor: '#F5A623',
-      axisLabelTextColor: '#06080D',
-      title: '',
-    }});
-    candleSeries.createPriceLine({{
-      price: CFG.r2Price,
-      color: '#F5A623',
-      lineWidth: 2,
-      lineStyle: 2,
-      axisLabelVisible: true,
-      axisLabelColor: '#F5A623',
-      axisLabelTextColor: '#06080D',
-      title: '',
-    }});
-    candleSeries.createPriceLine({{
-      price: CFG.peakPrice,
-      color: 'rgba(245, 166, 35, 0.85)',
-      lineWidth: 2,
-      lineStyle: 1,
-      axisLabelVisible: true,
-      axisLabelColor: '#F5A623',
-      axisLabelTextColor: '#06080D',
-      title: '',
-    }});
+    candleSeries.createPriceLine({{ price: CFG.r1Price, color: 'rgba(245, 166, 35, 0.80)', lineWidth: 2, lineStyle: 2, axisLabelVisible: false, title: '' }});
+    candleSeries.createPriceLine({{ price: CFG.r2Price, color: 'rgba(245, 166, 35, 0.86)', lineWidth: 2, lineStyle: 2, axisLabelVisible: false, title: '' }});
+    candleSeries.createPriceLine({{ price: CFG.peakPrice, color: 'rgba(245, 166, 35, 0.88)', lineWidth: 2, lineStyle: 1, axisLabelVisible: false, title: '' }});
   }}
 
   chart.timeScale().fitContent();
@@ -1430,33 +1652,81 @@ const CFG = {cfg_json};
       const ts = chart.timeScale();
       const firstCandleX = ts.timeToCoordinate(CFG.candles[0].time);
       const railRight = Math.max(134, Math.min(172, (firstCandleX !== null ? firstCandleX : 162) - 12));
+      const psApi = chart.priceScale('right');
+      const psW = (psApi && typeof psApi.width === 'function' ? psApi.width() : 0) || 112;
+      const plotRight = W - psW;
+      const volLineY = Math.round(H * 0.815);
+      const maxY = volLineY - 16;
 
-      // 1) Left dark fade mask terminating horizontal dashed lines cleanly next to left labels
+      // 1) Left dark fade mask + bottom-left time-axis mask (eliminates orphan '27'/'25' tick!)
       const maskEl = document.createElement('div');
       maskEl.className = 'left-rail-mask';
       maskEl.style.width = (railRight + 10) + 'px';
       layer.appendChild(maskEl);
 
-      // 2) VOL label floating cleanly above volume histogram
+      const timeMask = document.createElement('div');
+      timeMask.className = 'left-time-mask';
+      timeMask.style.width = (railRight + 12) + 'px';
+      layer.appendChild(timeMask);
+
+      // 2) Right-axis volume-zone fade mask (hides irrelevant price ticks beside VOL bars) + subtle VOL divider + VOL tag
+      const volMask = document.createElement('div');
+      volMask.className = 'right-vol-mask';
+      volMask.style.left = (plotRight + 1) + 'px';
+      volMask.style.top = (volLineY - 4) + 'px';
+      volMask.style.width = psW + 'px';
+      layer.appendChild(volMask);
+
+      const volDiv = document.createElement('div');
+      volDiv.className = 'vol-divider';
+      volDiv.style.left = (railRight + 8) + 'px';
+      volDiv.style.width = Math.max(200, plotRight - railRight - 10) + 'px';
+      volDiv.style.top = volLineY + 'px';
+      layer.appendChild(volDiv);
+
       const volEl = document.createElement('div');
       volEl.className = 'vol-tag';
       volEl.style.left = (railRight + 14) + 'px';
-      volEl.style.top = Math.round(H * 0.775) + 'px';
+      volEl.style.top = (volLineY + 7) + 'px';
       volEl.textContent = 'VOL';
       layer.appendChild(volEl);
 
-      // 3) Left-side level labels with automatic vertical collision avoidance
+      // 3) Subtle Horizontal Liquidity Zone Micro-Glow Ribbons
+      const addZoneGlow = (priceVal, cls) => {{
+        const yz = candleSeries.priceToCoordinate(priceVal);
+        if (yz === null || !isFinite(yz) || yz < 14 || yz > maxY) return;
+        const g = document.createElement('div');
+        g.className = 'zone-glow ' + cls;
+        g.style.left = (railRight + 4) + 'px';
+        g.style.width = Math.max(100, plotRight - railRight - 6) + 'px';
+        g.style.top = Math.round(yz) + 'px';
+        layer.appendChild(g);
+      }};
+      addZoneGlow(CFG.invPrice, 'zg-red');
+      addZoneGlow(CFG.r1Price, 'zg-gold');
+      addZoneGlow(CFG.r2Price, CFG.variant === 'EARLY_R2' ? 'zg-emerald' : 'zg-gold');
+
+      // 4) Left-side level labels with automatic vertical collision avoidance
       const rawLabels = [];
+      const rawRightPills = [];
       if (CFG.variant === 'RESISTANCE_MAP') {{
         rawLabels.push({{ price: CFG.r2Price, title: 'R2', pct: '+' + CFG.r2Pct.toFixed(1) + '%', cls: 'll-gold' }});
         rawLabels.push({{ price: CFG.r1Price, title: 'R1', pct: '+' + CFG.r1Pct.toFixed(1) + '%', cls: 'll-gold' }});
         rawLabels.push({{ price: CFG.refPrice, title: 'SCAN REF', pct: '', cls: 'll-white' }});
         rawLabels.push({{ price: CFG.invPrice, title: 'INVALIDATION', pct: '-' + CFG.riskPct.toFixed(1) + '%', cls: 'll-red' }});
+        rawRightPills.push({{ price: CFG.r2Price, cls: 'rp-gold' }});
+        rawRightPills.push({{ price: CFG.r1Price, cls: 'rp-gold' }});
+        rawRightPills.push({{ price: CFG.refPrice, cls: 'rp-white' }});
+        rawRightPills.push({{ price: CFG.invPrice, cls: 'rp-red' }});
       }} else if (CFG.variant === 'EARLY_R2') {{
         rawLabels.push({{ price: CFG.r2Price, title: 'R2 HIT', pct: '+' + CFG.r2Pct.toFixed(1) + '%', cls: 'll-emerald' }});
         rawLabels.push({{ price: CFG.r1Price, title: '✓ R1', pct: '+' + CFG.r1Pct.toFixed(1) + '%', cls: 'll-gold' }});
         rawLabels.push({{ price: CFG.refPrice, title: 'SCAN REF', pct: '', cls: 'll-white' }});
         rawLabels.push({{ price: CFG.invPrice, title: 'INVALIDATION', pct: '-' + CFG.riskPct.toFixed(1) + '%', cls: 'll-red' }});
+        rawRightPills.push({{ price: CFG.r2Price, cls: 'rp-emerald' }});
+        rawRightPills.push({{ price: CFG.r1Price, cls: 'rp-gold' }});
+        rawRightPills.push({{ price: CFG.refPrice, cls: 'rp-white' }});
+        rawRightPills.push({{ price: CFG.invPrice, cls: 'rp-red' }});
       }} else {{
         const yR2 = candleSeries.priceToCoordinate(CFG.r2Price);
         const yInv = candleSeries.priceToCoordinate(CFG.invPrice);
@@ -1469,35 +1739,38 @@ const CFG = {cfg_json};
             ? {{ price: CFG.invPrice, title: 'INVALIDATION -' + CFG.riskPct.toFixed(1) + '%', pct: '', cls: 'll-red' }}
             : {{ price: CFG.invPrice, title: 'INVALIDATION', pct: '-' + CFG.riskPct.toFixed(1) + '%', cls: 'll-red' }}
         );
+        rawRightPills.push({{ price: CFG.peakPrice, cls: 'rp-gold' }});
+        rawRightPills.push({{ price: CFG.r2Price, cls: 'rp-gold' }});
+        rawRightPills.push({{ price: CFG.r1Price, cls: 'rp-gold' }});
+        rawRightPills.push({{ price: CFG.refPrice, cls: 'rp-white' }});
+        rawRightPills.push({{ price: CFG.invPrice, cls: 'rp-red' }});
       }}
 
-      const placed = rawLabels
+      const minY = 24;
+      const relaxList = (arr, gapFn, hiBoundY) => {{
+        for (let i = 0; i < arr.length; i++) {{
+          arr[i].y = Math.max(minY, Math.min(hiBoundY, arr[i].y));
+          if (i > 0) {{
+            const g = gapFn(arr[i - 1], arr[i]);
+            if (arr[i].y - arr[i - 1].y < g) arr[i].y = arr[i - 1].y + g;
+          }}
+        }}
+        if (arr.length && arr[arr.length - 1].y > hiBoundY) {{
+          arr[arr.length - 1].y = hiBoundY;
+          for (let i = arr.length - 2; i >= 0; i--) {{
+            const g = gapFn(arr[i], arr[i + 1]);
+            if (arr[i + 1].y - arr[i].y < g) arr[i].y = Math.max(minY, arr[i + 1].y - g);
+          }}
+        }}
+      }};
+
+      const placedL = rawLabels
         .map((lb) => ({{ ...lb, y: candleSeries.priceToCoordinate(lb.price) }}))
         .filter((lb) => lb.y !== null && isFinite(lb.y))
         .sort((a, b) => a.y - b.y);
+      relaxList(placedL, (a, b) => (a.pct ? 34 : 24) + (b.pct ? 6 : 2), maxY);
 
-      const minY = 26;
-      const maxY = Math.round(H * 0.765);
-      for (let i = 0; i < placed.length; i++) {{
-        placed[i].y = Math.max(minY, Math.min(maxY, placed[i].y));
-        if (i > 0) {{
-          const gap = (placed[i - 1].pct ? 34 : 24) + (placed[i].pct ? 6 : 2);
-          if (placed[i].y - placed[i - 1].y < gap) {{
-            placed[i].y = placed[i - 1].y + gap;
-          }}
-        }}
-      }}
-      if (placed.length && placed[placed.length - 1].y > maxY) {{
-        placed[placed.length - 1].y = maxY;
-        for (let i = placed.length - 2; i >= 0; i--) {{
-          const gap = (placed[i].pct ? 34 : 24) + (placed[i + 1].pct ? 6 : 2);
-          if (placed[i + 1].y - placed[i].y < gap) {{
-            placed[i].y = Math.max(minY, placed[i + 1].y - gap);
-          }}
-        }}
-      }}
-
-      placed.forEach((lb) => {{
+      placedL.forEach((lb) => {{
         const el = document.createElement('div');
         el.className = 'left-lvl ' + lb.cls;
         el.style.width = (railRight - 14) + 'px';
@@ -1508,7 +1781,26 @@ const CFG = {cfg_json};
         layer.appendChild(el);
       }});
 
-      // 4) Golden SCAN REF highlight box around scan detection candle cluster
+      // 5) Custom Zero-Collision Rounded Right Y-Axis Price Pills (with micro-price adaptive font sizing)
+      const placedR = rawRightPills
+        .map((rp) => ({{ ...rp, y: candleSeries.priceToCoordinate(rp.price), text: fmtPriceJs(rp.price) }}))
+        .filter((rp) => rp.y !== null && isFinite(rp.y))
+        .sort((a, b) => a.y - b.y);
+      relaxList(placedR, () => 29, maxY + 6);
+
+      placedR.forEach((rp) => {{
+        const el = document.createElement('div');
+        el.className = 'rp-pill ' + rp.cls;
+        el.style.left = (plotRight + 7) + 'px';
+        el.style.width = Math.max(82, psW - 14) + 'px';
+        el.style.top = Math.round(rp.y) + 'px';
+        const fsz = rp.text.length >= 11 ? 10.5 : (rp.text.length >= 9 ? 11.5 : 13);
+        el.style.fontSize = fsz + 'px';
+        el.textContent = rp.text;
+        layer.appendChild(el);
+      }});
+
+      // 6) Golden SCAN REF highlight box around scan detection candle cluster
       const sIdx = Math.max(0, Math.min(CFG.candles.length - 1, CFG.scanIdx));
       const boxBack = CFG.variant === 'RESISTANCE_MAP' ? 8 : 11;
       const bStart = Math.max(0, sIdx - boxBack);
@@ -1520,7 +1812,7 @@ const CFG = {cfg_json};
         let bx2 = x2Raw + 10;
         if (bx2 - bx1 < 96) bx1 = bx2 - 96;
         bx1 = Math.max(railRight + 6, bx1);
-        bx2 = Math.min(W - 116, Math.max(bx1 + 60, bx2));
+        bx2 = Math.min(plotRight - 10, Math.max(bx1 + 60, bx2));
         let cLo = Infinity;
         let cHi = -Infinity;
         for (let j = bStart; j <= bEnd; j++) {{
@@ -1552,7 +1844,7 @@ const CFG = {cfg_json};
         }}
       }}
 
-      // 5) Glowing Beacon Node + SVG Leader Line + Callout Card (EARLY_R2 / EARLY_PEAK)
+      // 7) Glowing Beacon Node + SVG Leader Line + Glass Callout Card (EARLY_R2 / EARLY_PEAK)
       const svgNS = 'http://www.w3.org/2000/svg';
       const svg = document.createElementNS(svgNS, 'svg');
       svg.setAttribute('class', 'callout-svg');
@@ -1560,8 +1852,8 @@ const CFG = {cfg_json};
       svg.setAttribute('height', String(H));
       svg.innerHTML =
         '<defs>' +
-        '<radialGradient id="glowEm"><stop offset="0%" stop-color="#ECFDF5" stop-opacity="1"/><stop offset="32%" stop-color="#34D399" stop-opacity="0.95"/><stop offset="68%" stop-color="#10B981" stop-opacity="0.35"/><stop offset="100%" stop-color="#10B981" stop-opacity="0"/></radialGradient>' +
-        '<radialGradient id="glowGd"><stop offset="0%" stop-color="#FEFCE8" stop-opacity="1"/><stop offset="30%" stop-color="#FBBF24" stop-opacity="0.95"/><stop offset="66%" stop-color="#F5A623" stop-opacity="0.38"/><stop offset="100%" stop-color="#F5A623" stop-opacity="0"/></radialGradient>' +
+        '<radialGradient id="glowEm"><stop offset="0%" stop-color="#ECFDF5" stop-opacity="1"/><stop offset="30%" stop-color="#2EE59D" stop-opacity="0.95"/><stop offset="68%" stop-color="#16C784" stop-opacity="0.36"/><stop offset="100%" stop-color="#16C784" stop-opacity="0"/></radialGradient>' +
+        '<radialGradient id="glowGd"><stop offset="0%" stop-color="#FEFCE8" stop-opacity="1"/><stop offset="30%" stop-color="#FCD34D" stop-opacity="0.95"/><stop offset="66%" stop-color="#F5A623" stop-opacity="0.40"/><stop offset="100%" stop-color="#F5A623" stop-opacity="0"/></radialGradient>' +
         '</defs>';
       layer.appendChild(svg);
 
@@ -1569,21 +1861,21 @@ const CFG = {cfg_json};
         const bx = ts.timeToCoordinate(tVal);
         const by = candleSeries.priceToCoordinate(pVal);
         if (bx === null || by === null) return;
-        const cx = Math.max(railRight + 30, Math.min(W - 118, bx));
+        const cx = Math.max(railRight + 30, Math.min(plotRight - 14, bx));
         const cy = Math.max(26, Math.min(maxY - 20, by));
 
         const isGold = mode === 'gold';
         const halo = document.createElementNS(svgNS, 'circle');
         halo.setAttribute('cx', String(cx));
         halo.setAttribute('cy', String(cy));
-        halo.setAttribute('r', isGold ? '20' : '18');
+        halo.setAttribute('r', isGold ? '21' : '19');
         halo.setAttribute('fill', isGold ? 'url(#glowGd)' : 'url(#glowEm)');
         svg.appendChild(halo);
 
         const core = document.createElementNS(svgNS, 'circle');
         core.setAttribute('cx', String(cx));
         core.setAttribute('cy', String(cy));
-        core.setAttribute('r', '5.5');
+        core.setAttribute('r', '5.2');
         core.setAttribute('fill', isGold ? '#FEF08A' : '#A7F3D0');
         svg.appendChild(core);
 
@@ -1602,8 +1894,8 @@ const CFG = {cfg_json};
         const ch = card.offsetHeight || (isGold ? 64 : 44);
         const placeLeft = cx > railRight + cw + 55;
         let lx = placeLeft ? (cx - cw - 38) : (cx + 38);
-        lx = Math.max(railRight + 16, Math.min(W - 118 - cw, lx));
-        let ly = isGold ? (cy - ch * 0.48) : (cy + 22);
+        lx = Math.max(railRight + 16, Math.min(plotRight - 12 - cw, lx));
+        let ly = isGold ? (cy - ch * 0.48) : (cy + 24);
         ly = Math.max(18, Math.min(maxY - ch - 12, ly));
         card.style.left = Math.round(lx) + 'px';
         card.style.top = Math.round(ly) + 'px';
@@ -1615,7 +1907,7 @@ const CFG = {cfg_json};
         line.setAttribute('y1', String(cy));
         line.setAttribute('x2', String(ax));
         line.setAttribute('y2', String(ay));
-        line.setAttribute('stroke', isGold ? '#F5A623' : '#34D399');
+        line.setAttribute('stroke', isGold ? '#F5A623' : '#2EE59D');
         line.setAttribute('stroke-width', '1.8');
         line.setAttribute('stroke-opacity', '0.92');
         svg.appendChild(line);
@@ -1636,7 +1928,7 @@ const CFG = {cfg_json};
               const d = ctx.getImageData(0, 0, snap.width, snap.height).data;
               let painted = 0;
               for (let i = 0; i < d.length; i += 16) {{
-                if (Math.abs(d[i] - 9) + Math.abs(d[i + 1] - 13) + Math.abs(d[i + 2] - 21) > 22) painted++;
+                if (Math.abs(d[i] - 8) + Math.abs(d[i + 1] - 12) + Math.abs(d[i + 2] - 20) > 22) painted++;
               }}
               window.__CHART_PAINTED_SAMPLES = painted;
             }}
@@ -1653,7 +1945,13 @@ const CFG = {cfg_json};
     }}
     window.__CARD_READY = true;
   }}));
-}})();
+}}
+
+if (document.fonts && document.fonts.ready) {{
+  document.fonts.ready.then(renderTerminalChart, renderTerminalChart);
+}} else {{
+  renderTerminalChart();
+}}
 </script>
 </body>
 </html>

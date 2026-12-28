@@ -735,26 +735,42 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
             self.assertTrue(spec["intent_url"].startswith("https://x.com/intent/tweet?text="))
             self.assertEqual(spec["reply_markup"]["inline_keyboard"][0][0]["text"], "✍️ X 원문 작성")
 
-        # 3-A / 2-A alignment check in RESISTANCE_MAP post copy + luxury visual markers + 3D Bull medallion PNG
+        # 3-A / 2-A alignment check + v6 pro typography, dual EMA 9/20, custom Y-axis pills & official emblem
         p0 = rx.build_x_card_post_text(items[0])
         self.assertIn("Bull Engine Live Dashboard", p0)
         h0 = rx.build_x_card_html(items[0])
         h1 = rx.build_x_card_html(items[1])
         h2 = rx.build_x_card_html(items[2])
         self.assertIn("data:image/png;base64,", h0)
+        self.assertIn("Plus Jakarta Sans", h0)
+        self.assertIn("JetBrains Mono", h0)
+        self.assertIn("EMA 9", h0)
+        self.assertIn("EMA 20", h0)
+        self.assertIn("rp-pill", h0)
+        self.assertIn("left-time-mask", h0)
+        self.assertIn("right-vol-mask", h0)
         self.assertIn("scan-ref-box", h0)
-        self.assertIn("left-rail-mask", h0)
         self.assertIn("cta-outline-gold", h0)
         self.assertIn("glow-emerald", h1)
         self.assertIn("addAreaSeries", h1)
         self.assertIn("cta-solid-gold", h2)
         self.assertIn("coin-monogram", h2)
 
-        # Workflow isolation check: render_x_cards.yml uses dedicated concurrency group `bcs-x-cards`
+        # Workflow isolation check & bundled local assets
         wf_x = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "render_x_cards.yml").read_text(encoding="utf-8")
         self.assertIn("group: bcs-x-cards", wf_x)
-        self.assertTrue((Path(__file__).resolve().parent.parent / "assets" / "bull_logo.png").exists())
-        self.assertTrue((Path(__file__).resolve().parent.parent / "assets" / "bull_logo.svg").exists())
+        root_assets = Path(__file__).resolve().parent.parent / "assets"
+        self.assertTrue((root_assets / "bull_logo.png").exists())
+        self.assertTrue((root_assets / "bull_logo.svg").exists())
+        for fn in (
+            "plus-jakarta-sans-600.woff2",
+            "plus-jakarta-sans-700.woff2",
+            "plus-jakarta-sans-800.woff2",
+            "jetbrains-mono-500.woff2",
+            "jetbrains-mono-700.woff2",
+            "jetbrains-mono-800.woff2",
+        ):
+            self.assertTrue((root_assets / "fonts" / fn).exists(), f"Missing local font: {fn}")
 
 
 if __name__ == "__main__":
