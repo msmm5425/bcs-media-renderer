@@ -530,9 +530,9 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     emas20_full = _compute_ema(closes_full, period=20)
     fonts_css = _get_local_fonts_css()
 
-    # Dynamic ticker size — bold & crisp on mobile X feeds without colliding with top-right pill
+    # Dynamic ticker size — Feed-First XL bold so it pops without tapping on mobile X feeds
     ticker_len = len(ticker)
-    ticker_font_px = 52 if ticker_len <= 7 else (44 if ticker_len <= 10 else 36)
+    ticker_font_px = 64 if ticker_len <= 7 else (54 if ticker_len <= 10 else 44)
 
     # Determine key bar index on FULL candle history first, then anchor EARLY_R2 / EARLY_PEAK
     # with ~16 pre-scan bars so SCAN REF always frames cleanly in the left-third (even on 104-bar live payloads)
@@ -586,7 +586,6 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
         canvas_glow_cls = "glow-emerald"
         pill_cls = "pill-emerald"
         pill_txt = "R2 RESISTANCE REACHED"
-        header_handle_html = '<span class="header-handle">@bcs_scn</span>'
         brand_right_html = (
             f'<div class="br-stack">'
             f'<div class="br-big br-emerald">+{r2["pct"]:.1f}%</div>'
@@ -602,7 +601,7 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
         ]
         cta_cls = "cta-outline-gold"
         cta_html = (
-            f'<span class="cta-chip">R3–R5 EXTENDED MAP · +{r5["pct"]:.1f}%</span>'
+            f'<span class="cta-chip">R3–R5 MAP · +{r5["pct"]:.1f}%</span>'
             f'<span class="cta-arrow">→</span>'
             f'<span class="cta-white-txt">Bull Engine Live Dashboard</span>'
             f'<span class="cta-sep">·</span>'
@@ -644,19 +643,27 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
         ]
         cta_cls = "cta-outline-gold"
         cta_html = (
-            f'<span class="cta-chip">R3–R5 EXTENDED MAP · +{r5["pct"]:.1f}%</span>'
+            f'<span class="cta-chip">R3–R5 MAP · +{r5["pct"]:.1f}%</span>'
             f'<span class="cta-arrow">→</span>'
             f'<span class="cta-white-txt">Bull Engine Live Dashboard</span>'
             f'<span class="cta-sep">·</span>'
             f'<span class="cta-gold-txt">@bcs_scn bio</span>'
         )
 
+    def _bval_size_cls(v_str: str) -> str:
+        n_c = len(v_str)
+        if n_c >= 16:
+            return " bval-sm"
+        if n_c >= 10:
+            return " bval-md"
+        return ""
+
     bento_html = "".join(
         f'<div class="bcard {acc_cls} {cls_extra}">'
         f'<div class="blbl{" blbl-gold" if cls_extra == "bcard-gold" else ""}">'
         f'<span class="bdot"></span>{html.escape(lbl)}</div>'
         f'<div class="brow">'
-        f'<span class="bval {val_cls}{" bval-compact" if len(val) >= 13 else ""}">{html.escape(val)}</span>'
+        f'<span class="bval {val_cls}{_bval_size_cls(val)}">{html.escape(val)}</span>'
         + (f'<span class="mpill {mp_cls}">{html.escape(mp_txt)}</span>' if mp_txt else "")
         + "</div></div>"
         for lbl, val, mp_txt, cls_extra, acc_cls, val_cls, mp_cls in bento_cards
@@ -763,10 +770,10 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   .canvas {{
     width: 1200px;
     height: 1500px;
-    padding: 24px 32px 18px 32px;
+    padding: 22px 28px 16px 28px;
     display: flex;
     flex-direction: column;
-    gap: 13px;
+    gap: 12px;
     position: relative;
   }}
   .glow-gold {{
@@ -784,9 +791,9 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
       #0E1526;
   }}
 
-  /* 1. Top Header (~6.3% = 94px) */
+  /* 1. Top Header (~6.8% = 102px) */
   .header {{
-    height: 94px;
+    height: 102px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -807,23 +814,23 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   }}
   .header-handle {{
     font-family: 'JetBrains Mono', monospace;
-    font-size: 18px;
+    font-size: 19px;
     font-weight: 700;
     color: #CBD5E1;
     letter-spacing: 0.2px;
   }}
   .coin-icon-wrap {{
-    width: 72px;
-    height: 72px;
+    width: 80px;
+    height: 80px;
     border-radius: 50%;
     overflow: hidden;
-    border: 2.2px solid rgba(255,255,255,0.28);
+    border: 2.5px solid rgba(255,255,255,0.32);
     background: linear-gradient(145deg, #1E2C4A, #10182B);
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    box-shadow: 0 0 0 4px rgba(251,191,36,0.14), 0 8px 22px rgba(0,0,0,0.45);
+    box-shadow: 0 0 0 4px rgba(251,191,36,0.16), 0 8px 22px rgba(0,0,0,0.45);
   }}
   .coin-icon-img {{
     width: 100%;
@@ -831,42 +838,42 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     object-fit: cover;
   }}
   .coin-monogram {{
-    border: 2.5px solid #FBBF24;
+    border: 2.8px solid #FBBF24;
     font-family: 'Plus Jakarta Sans', sans-serif;
     font-weight: 800;
     color: #FEF08A;
     letter-spacing: 0.4px;
     background: radial-gradient(circle at 32% 24%, #314468, #11192B);
-    box-shadow: 0 0 0 4px rgba(251,191,36,0.18), 0 0 24px rgba(251,191,36,0.34);
+    box-shadow: 0 0 0 4px rgba(251,191,36,0.20), 0 0 24px rgba(251,191,36,0.36);
   }}
   .ticker-block {{
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 5px;
   }}
   .ticker-main {{
     font-family: 'Plus Jakarta Sans', sans-serif;
     font-size: {ticker_font_px}px;
     font-weight: 800;
-    letter-spacing: -1.1px;
-    line-height: 1.0;
+    letter-spacing: -1.2px;
+    line-height: 0.98;
     color: #FFFFFF;
     text-shadow: 0 2px 14px rgba(0,0,0,0.35);
   }}
   .ticker-sub {{
     font-family: 'JetBrains Mono', monospace;
-    font-size: 17.5px;
+    font-size: 20.5px;
     font-weight: 700;
-    letter-spacing: 0.7px;
-    color: #CBD5E1;
+    letter-spacing: 0.55px;
+    color: #E2E8F0;
   }}
   .status-pill {{
-    padding: 14px 28px;
+    padding: 15px 30px;
     border-radius: 999px;
     font-family: 'Plus Jakarta Sans', sans-serif;
-    font-size: 18.5px;
+    font-size: 21px;
     font-weight: 800;
-    letter-spacing: 0.9px;
+    letter-spacing: 0.85px;
     text-transform: uppercase;
     white-space: nowrap;
   }}
@@ -881,10 +888,10 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     box-shadow: 0 0 36px rgba(34,229,155,0.55), 0 6px 18px rgba(0,0,0,0.42), inset 0 1.5px 0 rgba(255,255,255,0.68);
   }}
 
-  /* 2. Expanded Luminous High-Contrast Terminal Chart (~60% = 885px) */
+  /* 2. Expanded Luminous High-Contrast Terminal Chart (~56% = 840px) */
   .chart-panel {{
     flex: 1;
-    min-height: 855px;
+    min-height: 780px;
     background: linear-gradient(180deg, #152138 0%, #131D31 100%);
     border: 1.6px solid rgba(148,163,184,0.32);
     border-radius: 20px;
@@ -906,41 +913,41 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     pointer-events: none;
   }}
   .chart-topbar {{
-    height: 50px;
-    padding: 5px 18px 0 18px;
+    height: 54px;
+    padding: 6px 18px 0 18px;
     background: transparent;
     display: flex;
     align-items: center;
     justify-content: space-between;
     font-family: 'JetBrains Mono', monospace;
     font-variant-numeric: tabular-nums;
-    font-size: 15px;
+    font-size: 17.5px;
     font-weight: 700;
     flex-shrink: 0;
   }}
   .tb-left {{
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 13px;
     color: #E2E8F0;
     white-space: nowrap;
   }}
-  .tb-sym {{ color: #FFFFFF; font-weight: 800; letter-spacing: 0.25px; }}
+  .tb-sym {{ color: #FFFFFF; font-weight: 800; letter-spacing: 0.2px; font-size: 18.5px; }}
   .tb-ohlc span {{ color: #94A3B8; margin-right: 3px; font-weight: 700; }}
-  .tb-ohlc b {{ color: #F8FAFC; margin-right: 8px; font-weight: 800; }}
-  .tb-ema-group {{ display: inline-flex; align-items: center; gap: 10px; }}
-  .tb-ema {{ display: inline-flex; align-items: center; gap: 5px; color: #E2E8F0; font-size: 14px; font-weight: 700; }}
-  .tb-ema9-dash {{ display: inline-block; width: 12px; height: 2.5px; background: #38BDF8; border-radius: 1px; }}
-  .tb-ema20-dash {{ display: inline-block; width: 13px; height: 3px; background: #FBBF24; border-radius: 1px; }}
+  .tb-ohlc b {{ color: #FFFFFF; margin-right: 9px; font-weight: 800; }}
+  .tb-ema-group {{ display: inline-flex; align-items: center; gap: 11px; }}
+  .tb-ema {{ display: inline-flex; align-items: center; gap: 6px; color: #F1F5F9; font-size: 16.5px; font-weight: 800; }}
+  .tb-ema9-dash {{ display: inline-block; width: 13px; height: 3px; background: #38BDF8; border-radius: 1.5px; }}
+  .tb-ema20-dash {{ display: inline-block; width: 14px; height: 3.5px; background: #FBBF24; border-radius: 1.5px; }}
   .tb-scan {{
     color: #FEF08A;
-    background: rgba(251,191,36,0.16);
-    border: 1.4px solid rgba(251,191,36,0.52);
-    padding: 4px 12px;
+    background: rgba(251,191,36,0.18);
+    border: 1.5px solid rgba(251,191,36,0.58);
+    padding: 5px 13px;
     border-radius: 8px;
-    font-size: 14px;
+    font-size: 16.5px;
     font-weight: 800;
-    letter-spacing: 0.35px;
+    letter-spacing: 0.3px;
     white-space: nowrap;
   }}
   #chart-stage {{
@@ -1017,19 +1024,19 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     transform: translateY(-50%);
     text-align: right;
     z-index: 18;
-    line-height: 1.12;
+    line-height: 1.08;
     font-family: 'Plus Jakarta Sans', sans-serif;
   }}
   .left-lvl-title {{
-    font-size: 18px;
+    font-size: 22px;
     font-weight: 800;
-    letter-spacing: 0.35px;
+    letter-spacing: 0.3px;
     white-space: nowrap;
   }}
   .left-lvl-pct {{
     font-family: 'JetBrains Mono', monospace;
     font-variant-numeric: tabular-nums;
-    font-size: 15.5px;
+    font-size: 19px;
     font-weight: 800;
     margin-top: 2px;
   }}
@@ -1037,15 +1044,15 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   .ll-gold .left-lvl-pct {{ color: #FCD34D; }}
   .ll-emerald .left-lvl-title {{ color: #4DF5B5; }}
   .ll-emerald .left-lvl-pct {{ color: #4DF5B5; }}
-  .ll-white .left-lvl-title {{ color: #FFFFFF; letter-spacing: 0.5px; }}
-  .ll-red .left-lvl-title {{ color: #FF8590; font-size: 16.5px; }}
+  .ll-white .left-lvl-title {{ color: #FFFFFF; letter-spacing: 0.45px; }}
+  .ll-red .left-lvl-title {{ color: #FF8590; font-size: 19.5px; }}
   .ll-red .left-lvl-pct {{ color: #FF8590; }}
 
   /* Custom Zero-Collision Rounded Right Y-Axis Price Pills + Opaque Behind-Pill Shield */
   .rp-shield {{
     position: absolute;
     transform: translateY(-50%);
-    height: 58px;
+    height: 68px;
     background: linear-gradient(180deg, rgba(19,29,49,0) 0%, #131D31 8%, #131D31 92%, rgba(19,29,49,0) 100%);
     z-index: 23;
     pointer-events: none;
@@ -1053,15 +1060,15 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   .rp-pill {{
     position: absolute;
     transform: translateY(-50%);
-    height: 31px;
-    border-radius: 7px;
+    height: 38px;
+    border-radius: 8px;
     display: flex;
     align-items: center;
     justify-content: center;
     font-family: 'JetBrains Mono', monospace;
     font-variant-numeric: tabular-nums;
     font-weight: 800;
-    letter-spacing: -0.25px;
+    letter-spacing: -0.3px;
     z-index: 25;
     box-shadow: 0 0 0 4px #131D31, 0 4px 12px rgba(0,0,0,0.45);
     white-space: nowrap;
@@ -1098,12 +1105,12 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   .scan-ref-box-lbl {{
     position: absolute;
     left: 50%;
-    top: -26px;
+    top: -30px;
     transform: translateX(-50%);
     font-family: 'Plus Jakarta Sans', sans-serif;
-    font-size: 15.5px;
+    font-size: 18.5px;
     font-weight: 800;
-    letter-spacing: 0.7px;
+    letter-spacing: 0.6px;
     color: #FEF08A;
     white-space: nowrap;
     text-shadow: 0 2px 10px rgba(0,0,0,0.95);
@@ -1111,10 +1118,10 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   .vol-tag {{
     position: absolute;
     font-family: 'JetBrains Mono', monospace;
-    font-size: 13.5px;
+    font-size: 15.5px;
     font-weight: 800;
     letter-spacing: 1px;
-    color: #94A3B8;
+    color: #CBD5E1;
     z-index: 18;
   }}
   .callout-svg {{
@@ -1127,52 +1134,52 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   .callout-card {{
     position: absolute;
     z-index: 26;
-    border-radius: 12px;
-    padding: 10px 22px;
+    border-radius: 14px;
+    padding: 12px 26px;
     text-align: center;
     white-space: nowrap;
     backdrop-filter: blur(8px);
   }}
   .cc-emerald {{
     background: linear-gradient(180deg, rgba(11, 58, 42, 0.96) 0%, rgba(7, 38, 28, 0.98) 100%);
-    border: 2px solid #4DF5B5;
-    box-shadow: 0 8px 30px rgba(34,229,155,0.42), inset 0 1px 0 rgba(134,248,203,0.40);
+    border: 2.2px solid #4DF5B5;
+    box-shadow: 0 8px 30px rgba(34,229,155,0.46), inset 0 1px 0 rgba(134,248,203,0.45);
   }}
   .cc-emerald .cc-main {{
     font-family: 'JetBrains Mono', monospace;
     font-variant-numeric: tabular-nums;
-    font-size: 24px;
+    font-size: 30px;
     font-weight: 800;
     color: #7CFFD0;
-    letter-spacing: 0.2px;
+    letter-spacing: 0.1px;
   }}
   .cc-gold {{
     background: linear-gradient(180deg, rgba(42, 31, 14, 0.96) 0%, rgba(24, 18, 9, 0.98) 100%);
-    border: 2px solid #FBBF24;
-    box-shadow: 0 8px 32px rgba(251,191,36,0.44), inset 0 1px 0 rgba(254,240,138,0.40);
-    padding: 10px 22px;
+    border: 2.2px solid #FBBF24;
+    box-shadow: 0 8px 32px rgba(251,191,36,0.48), inset 0 1px 0 rgba(254,240,138,0.45);
+    padding: 12px 26px;
   }}
   .cc-gold .cc-main {{
     font-family: 'JetBrains Mono', monospace;
     font-variant-numeric: tabular-nums;
-    font-size: 24px;
+    font-size: 30px;
     font-weight: 800;
     color: #FEF08A;
-    letter-spacing: 0.2px;
-    line-height: 1.15;
+    letter-spacing: 0.1px;
+    line-height: 1.12;
   }}
   .cc-gold .cc-sub {{
     font-family: 'JetBrains Mono', monospace;
     font-variant-numeric: tabular-nums;
-    font-size: 17.5px;
+    font-size: 21px;
     font-weight: 800;
-    color: #F8FAFC;
+    color: #FFFFFF;
     margin-top: 3px;
   }}
 
-  /* 3. Middle Brand Profile Bar (~5.5% = 82px) */
+  /* 3. Middle Brand Profile Bar (~5.9% = 88px) */
   .brand-bar {{
-    height: 82px;
+    height: 88px;
     background: linear-gradient(180deg, #19253F 0%, #131D31 100%);
     border: 1.5px solid rgba(148,163,184,0.30);
     border-radius: 15px;
@@ -1200,8 +1207,8 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     gap: 16px;
   }}
   .bull-logo {{
-    width: 62px;
-    height: 62px;
+    width: 66px;
+    height: 66px;
     border-radius: 50%;
     object-fit: cover;
     flex-shrink: 0;
@@ -1212,7 +1219,7 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     border: 2.2px solid #FBBF24;
     color: #FBBF24;
     font-weight: 800;
-    font-size: 26px;
+    font-size: 28px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1229,91 +1236,91 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   }}
   .brand-name {{
     font-family: 'Plus Jakarta Sans', sans-serif;
-    font-size: 24px;
+    font-size: 28px;
     font-weight: 800;
-    letter-spacing: 0.6px;
+    letter-spacing: 0.55px;
     background: linear-gradient(180deg, #FEF08A 0%, #FBBF24 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
-    line-height: 1.12;
+    line-height: 1.1;
   }}
   .brand-official {{
     font-family: 'JetBrains Mono', monospace;
-    font-size: 12px;
+    font-size: 13.5px;
     font-weight: 800;
-    letter-spacing: 0.75px;
+    letter-spacing: 0.7px;
     color: #FEF08A;
-    background: rgba(251,191,36,0.18);
-    border: 1.2px solid rgba(251,191,36,0.48);
-    padding: 3px 8px;
+    background: rgba(251,191,36,0.20);
+    border: 1.3px solid rgba(251,191,36,0.52);
+    padding: 3px 9px;
     border-radius: 999px;
   }}
   .brand-handle {{
     font-family: 'JetBrains Mono', monospace;
-    font-size: 17px;
+    font-size: 20px;
     font-weight: 700;
-    color: #CBD5E1;
+    color: #E2E8F0;
   }}
   .br-live-wrap {{
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 11px;
   }}
   .br-live-dot {{
-    width: 9px;
-    height: 9px;
+    width: 11px;
+    height: 11px;
     border-radius: 50%;
     background: #FBBF24;
     box-shadow: 0 0 12px rgba(251,191,36,0.95);
   }}
   .br-live {{
     font-family: 'Plus Jakarta Sans', sans-serif;
-    font-size: 19px;
+    font-size: 22px;
     font-weight: 800;
-    letter-spacing: 0.9px;
+    letter-spacing: 0.85px;
     color: #FDE68A;
   }}
   .br-stack {{
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    line-height: 1.0;
+    line-height: 0.98;
   }}
   .br-big {{
     font-family: 'JetBrains Mono', monospace;
     font-variant-numeric: tabular-nums;
-    font-size: 38px;
+    font-size: 44px;
     font-weight: 800;
-    letter-spacing: -0.9px;
+    letter-spacing: -1px;
   }}
   .br-sub {{
     font-family: 'Plus Jakarta Sans', sans-serif;
-    font-size: 14.5px;
+    font-size: 16.5px;
     font-weight: 800;
-    letter-spacing: 1px;
-    color: #CBD5E1;
+    letter-spacing: 0.95px;
+    color: #E2E8F0;
     margin-top: 4px;
   }}
   .br-emerald {{ color: #4DF5B5; }}
   .br-gold {{ color: #FEF08A; }}
 
-  /* 4. Bottom High-Readability 2-Line 2x2 Pro Bento Grid (~12.8% = 192px) */
+  /* 4. Bottom Feed-First XL 2x2 Pro Bento Grid (~14.5% = 216px) */
   .bento-grid {{
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 12px;
+    gap: 11px;
     flex-shrink: 0;
   }}
   .bcard {{
     background: linear-gradient(180deg, #1B2844 0%, #141F35 100%);
-    border: 1.5px solid rgba(148,163,184,0.30);
-    border-radius: 14px;
-    padding: 13px 20px 13px 24px;
+    border: 1.6px solid rgba(148,163,184,0.32);
+    border-radius: 15px;
+    padding: 13px 18px 13px 24px;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 6px;
-    min-height: 88px;
+    gap: 7px;
+    min-height: 102px;
     position: relative;
     overflow: hidden;
     box-shadow: 0 8px 22px rgba(0,0,0,0.30), inset 0 1px 0 rgba(255,255,255,0.12);
@@ -1324,7 +1331,7 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     left: 8px;
     top: 14px;
     bottom: 14px;
-    width: 4px;
+    width: 4.5px;
     border-radius: 999px;
   }}
   .acc-slate::after {{ background: #94A3B8; }}
@@ -1333,29 +1340,29 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   .acc-gold::after {{ background: #FBBF24; box-shadow: 0 0 14px rgba(251,191,36,0.75); }}
 
   .bcard-gold {{
-    border: 1.8px solid rgba(251,191,36,0.92);
-    background: linear-gradient(135deg, rgba(251,191,36,0.22) 0%, #19253F 68%);
-    box-shadow: 0 0 26px rgba(251,191,36,0.20), inset 0 1px 0 rgba(254,240,138,0.40);
+    border: 2px solid rgba(251,191,36,0.95);
+    background: linear-gradient(135deg, rgba(251,191,36,0.24) 0%, #19253F 68%);
+    box-shadow: 0 0 26px rgba(251,191,36,0.22), inset 0 1px 0 rgba(254,240,138,0.42);
   }}
   .blbl {{
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 8px;
     font-family: 'Plus Jakarta Sans', sans-serif;
-    font-size: 14.5px;
+    font-size: 17.5px;
     font-weight: 800;
-    letter-spacing: 0.9px;
-    color: #CBD5E1;
+    letter-spacing: 0.75px;
+    color: #E2E8F0;
     text-transform: uppercase;
   }}
   .blbl-gold {{ color: #FEF08A; }}
   .bdot {{
-    width: 7px;
-    height: 7px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     flex-shrink: 0;
   }}
-  .acc-slate .bdot {{ background: #CBD5E1; }}
+  .acc-slate .bdot {{ background: #E2E8F0; }}
   .acc-red .bdot {{ background: #FF8590; }}
   .acc-emerald .bdot {{ background: #4DF5B5; }}
   .acc-gold .bdot {{ background: #FDE047; }}
@@ -1370,47 +1377,51 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   .bval {{
     font-family: 'JetBrains Mono', monospace;
     font-variant-numeric: tabular-nums;
-    font-size: 30px;
+    font-size: 37px;
     font-weight: 800;
-    line-height: 1.06;
+    line-height: 1.02;
+    letter-spacing: -0.8px;
+  }}
+  .bval-md {{
+    font-size: 31px;
     letter-spacing: -0.6px;
   }}
-  .bval-compact {{
-    font-size: 24px;
-    letter-spacing: -0.4px;
+  .bval-sm {{
+    font-size: 26px;
+    letter-spacing: -0.45px;
   }}
   .mpill {{
     font-family: 'JetBrains Mono', monospace;
     font-variant-numeric: tabular-nums;
-    font-size: 15.5px;
+    font-size: 18.5px;
     font-weight: 800;
-    padding: 4px 11px;
-    border-radius: 7px;
-    letter-spacing: 0.1px;
+    padding: 5px 12px;
+    border-radius: 8px;
+    letter-spacing: 0px;
   }}
   .mp-slate {{
-    background: rgba(148,163,184,0.18);
-    border: 1.2px solid rgba(203,213,225,0.34);
-    color: #E2E8F0;
+    background: rgba(148,163,184,0.20);
+    border: 1.3px solid rgba(203,213,225,0.38);
+    color: #F1F5F9;
   }}
   .mp-red {{
-    background: rgba(255,91,105,0.20);
-    border: 1.2px solid rgba(255,133,144,0.48);
-    color: #FECDD3;
+    background: rgba(255,91,105,0.22);
+    border: 1.3px solid rgba(255,133,144,0.52);
+    color: #FFE4E6;
   }}
   .mp-emerald {{
-    background: rgba(34,229,155,0.20);
-    border: 1.2px solid rgba(77,245,181,0.48);
-    color: #A7F3D0;
+    background: rgba(34,229,155,0.22);
+    border: 1.3px solid rgba(77,245,181,0.52);
+    color: #D1FAE5;
   }}
   .mp-gold {{
-    background: rgba(251,191,36,0.18);
-    border: 1.2px solid rgba(251,191,36,0.46);
+    background: rgba(251,191,36,0.20);
+    border: 1.3px solid rgba(251,191,36,0.50);
     color: #FEF08A;
   }}
   .mp-gold-strong {{
-    background: rgba(251,191,36,0.28);
-    border: 1.4px solid rgba(253,224,71,0.68);
+    background: rgba(251,191,36,0.30);
+    border: 1.5px solid rgba(253,224,71,0.72);
     color: #FEF9C3;
   }}
   .val-white {{ color: #FFFFFF; }}
@@ -1418,62 +1429,62 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   .val-emerald {{ color: #4DF5B5; }}
   .val-red {{ color: #FF8590; }}
 
-  /* 5. Bottom High-Contrast CTA + Micro Footer */
+  /* 5. Bottom Feed-First XL CTA + Footer */
   .footer-wrap {{
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 6px;
     flex-shrink: 0;
   }}
   .cta-bar {{
-    border-radius: 13px;
-    padding: 13px 20px;
+    border-radius: 14px;
+    padding: 13px 18px;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 10px;
     font-family: 'Plus Jakarta Sans', sans-serif;
-    font-size: 18px;
+    font-size: 20.5px;
     font-weight: 800;
-    letter-spacing: 0.1px;
+    letter-spacing: 0.05px;
     white-space: nowrap;
   }}
   .cta-outline-gold {{
-    background: linear-gradient(90deg, rgba(251,191,36,0.10), rgba(251,191,36,0.22) 50%, rgba(251,191,36,0.10));
-    border: 1.6px solid rgba(251,191,36,0.82);
-    box-shadow: 0 0 24px rgba(251,191,36,0.16), inset 0 1px 0 rgba(254,240,138,0.24);
+    background: linear-gradient(90deg, rgba(251,191,36,0.12), rgba(251,191,36,0.24) 50%, rgba(251,191,36,0.12));
+    border: 1.8px solid rgba(251,191,36,0.86);
+    box-shadow: 0 0 24px rgba(251,191,36,0.18), inset 0 1px 0 rgba(254,240,138,0.28);
   }}
   .cta-chip {{
     font-family: 'JetBrains Mono', monospace;
     font-variant-numeric: tabular-nums;
-    font-size: 15px;
+    font-size: 17.5px;
     font-weight: 800;
     color: #070A10;
     background: linear-gradient(180deg, #FEF08A 0%, #FBBF24 100%);
-    padding: 4px 12px;
-    border-radius: 7px;
-    letter-spacing: 0.2px;
+    padding: 5px 13px;
+    border-radius: 8px;
+    letter-spacing: 0.1px;
   }}
   .cta-solid-gold {{
     background: linear-gradient(180deg, #FEF08A 0%, #FBBF24 52%, #E5940A 100%);
     border: none;
     color: #070A10;
     font-weight: 800;
-    font-size: 19.5px;
-    padding: 14px 22px;
-    box-shadow: 0 6px 26px rgba(251,191,36,0.42), inset 0 1.5px 0 rgba(255,255,255,0.65);
+    font-size: 22px;
+    padding: 14px 20px;
+    box-shadow: 0 6px 26px rgba(251,191,36,0.44), inset 0 1.5px 0 rgba(255,255,255,0.68);
   }}
   .cta-gold-txt {{ color: #FEF08A; font-weight: 800; }}
   .cta-arrow {{ color: #FBBF24; font-weight: 800; }}
-  .cta-sep {{ color: #94A3B8; }}
+  .cta-sep {{ color: #CBD5E1; }}
   .cta-white-txt {{ color: #FFFFFF; font-weight: 800; }}
   .micro-footer {{
     text-align: center;
     font-family: 'Plus Jakarta Sans', sans-serif;
-    font-size: 14px;
+    font-size: 15.5px;
     font-weight: 700;
-    color: #94A3B8;
-    letter-spacing: 0.3px;
+    color: #CBD5E1;
+    letter-spacing: 0.25px;
   }}
 </style>
 </head>
@@ -1496,9 +1507,8 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   <div class="chart-panel">
     <div class="chart-topbar">
       <div class="tb-left">
-        <span class="tb-sym">{html.escape(sym)} · {html.escape(tf)} · UTC</span>
+        <span class="tb-sym">{html.escape(sym)} · {html.escape(tf)}</span>
         <span class="tb-ohlc">
-          <span>O</span><b>{_fmt_price_adaptive(last_bar['open'])}</b>
           <span>H</span><b>{_fmt_price_adaptive(last_bar['high'])}</b>
           <span>L</span><b>{_fmt_price_adaptive(last_bar['low'])}</b>
           <span>C</span><b>{_fmt_price_adaptive(last_bar['close'])}</b>
@@ -1557,9 +1567,9 @@ function renderTerminalChart() {{
     height: H,
     layout: {{
       background: {{ color: '#131D31' }},
-      textColor: '#CBD5E1',
+      textColor: '#E2E8F0',
       fontFamily: "'JetBrains Mono', 'DejaVu Sans Mono', monospace",
-      fontSize: 15,
+      fontSize: 17.5,
       attributionLogo: false,
     }},
     grid: {{
@@ -1572,7 +1582,7 @@ function renderTerminalChart() {{
       autoScale: true,
       entireTextOnly: true,
       ticksVisible: false,
-      minimumWidth: 134,
+      minimumWidth: 154,
       scaleMargins: {{ top: 0.06, bottom: 0.19 }},
     }},
     timeScale: {{
@@ -1715,9 +1725,9 @@ function renderTerminalChart() {{
     try {{
       const ts = chart.timeScale();
       const firstCandleX = ts.timeToCoordinate(CFG.candles[0].time);
-      const railRight = Math.max(158, Math.min(198, (firstCandleX !== null ? firstCandleX : 176) - 10));
+      const railRight = Math.max(186, Math.min(220, (firstCandleX !== null ? firstCandleX : 198) - 8));
       const psApi = chart.priceScale('right');
-      const psW = (psApi && typeof psApi.width === 'function' ? psApi.width() : 0) || 134;
+      const psW = (psApi && typeof psApi.width === 'function' ? psApi.width() : 0) || 154;
       const plotRight = W - psW;
       const volLineY = Math.round(H * 0.815);
       const maxY = volLineY - 16;
@@ -1832,7 +1842,7 @@ function renderTerminalChart() {{
         .map((lb) => ({{ ...lb, y: candleSeries.priceToCoordinate(lb.price) }}))
         .filter((lb) => lb.y !== null && isFinite(lb.y))
         .sort((a, b) => a.y - b.y);
-      relaxList(placedL, (a, b) => (a.pct ? 42 : 28) + (b.pct ? 7 : 3), maxY);
+      relaxList(placedL, (a, b) => (a.pct ? 50 : 32) + (b.pct ? 8 : 4), maxY);
 
       placedL.forEach((lb) => {{
         const el = document.createElement('div');
@@ -1845,12 +1855,12 @@ function renderTerminalChart() {{
         layer.appendChild(el);
       }});
 
-      // 5) Custom Zero-Collision Rounded Right Y-Axis Price Pills (with feed-legible big mono type)
+      // 5) Custom Zero-Collision Rounded Right Y-Axis Price Pills (Feed-First XL mono type)
       const placedR = rawRightPills
         .map((rp) => ({{ ...rp, y: candleSeries.priceToCoordinate(rp.price), text: fmtPriceJs(rp.price) }}))
         .filter((rp) => rp.y !== null && isFinite(rp.y))
         .sort((a, b) => a.y - b.y);
-      relaxList(placedR, () => 35, maxY + 6);
+      relaxList(placedR, () => 42, maxY + 6);
 
       placedR.forEach((rp) => {{
         const sh = document.createElement('div');
@@ -1863,9 +1873,9 @@ function renderTerminalChart() {{
         const el = document.createElement('div');
         el.className = 'rp-pill ' + rp.cls;
         el.style.left = (plotRight + 6) + 'px';
-        el.style.width = Math.max(96, psW - 12) + 'px';
+        el.style.width = Math.max(114, psW - 12) + 'px';
         el.style.top = Math.round(rp.y) + 'px';
-        const fsz = rp.text.length >= 11 ? 13 : (rp.text.length >= 9 ? 14.5 : 16);
+        const fsz = rp.text.length >= 11 ? 15.5 : (rp.text.length >= 9 ? 17.5 : 20);
         el.style.fontSize = fsz + 'px';
         el.textContent = rp.text;
         layer.appendChild(el);
