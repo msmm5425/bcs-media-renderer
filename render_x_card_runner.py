@@ -773,13 +773,12 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   #chart-stage {{
     flex: 1;
     width: 100%;
-    height: 800px;
     position: relative;
     overflow: hidden;
   }}
   #chart-el {{
-    width: 1129px;
-    height: 800px;
+    width: 100%;
+    height: 100%;
     position: relative;
   }}
   #tv-attr-logo, .tv-lightweight-charts a {{
@@ -1061,13 +1060,20 @@ const CFG = {cfg_json};
       minBarSpacing: 2,
     }},
     crosshair: {{ mode: 0 }},
-    localization: {{ locale: 'en-US' }},
+    localization: {{ locale: 'en-US', priceFormatter: (p) => Number(p).toFixed(CFG.decimals) }},
     handleScroll: false,
     handleScale: false,
   }});
 
-  const minMove = Math.pow(10, -CFG.decimals);
-  const priceFmt = {{ type: 'price', precision: CFG.decimals, minMove: minMove }};
+  const fmtPriceJs = (p) => {{
+    const v = Number(p);
+    if (!isFinite(v)) return '';
+    return v >= 1000
+      ? v.toLocaleString('en-US', {{ minimumFractionDigits: CFG.decimals, maximumFractionDigits: CFG.decimals }})
+      : v.toFixed(CFG.decimals);
+  }};
+  const minMove = Number((1 / Math.pow(10, CFG.decimals)).toFixed(CFG.decimals));
+  const priceFmt = {{ type: 'custom', minMove: minMove, formatter: fmtPriceJs }};
 
   // Invisible bound series so R2/PEAK and INVALIDATION are always framed cleanly without squashing candles
   const boundSeries = chart.addLineSeries({{
@@ -1231,7 +1237,7 @@ const CFG = {cfg_json};
       markers.push({{ time: CFG.r1HitTime, position: 'aboveBar', color: '#34D399', shape: 'circle', text: '✓ R1', size: 1 }});
     }}
     if (CFG.r2HitTime) {{
-      markers.push({{ time: CFG.r2HitTime, position: 'aboveBar', color: '#10B981', shape: 'circle', text: 'R2 HIT', size: 2 }});
+      markers.push({{ time: CFG.r2HitTime, position: 'aboveBar', color: '#10B981', shape: 'circle', text: '', size: 2 }});
     }}
   }} else if (CFG.variant === 'EARLY_PEAK') {{
     if (CFG.r1HitTime && CFG.r1HitTime !== CFG.peakTime) {{
@@ -1241,7 +1247,7 @@ const CFG = {cfg_json};
       markers.push({{ time: CFG.r2HitTime, position: 'aboveBar', color: '#10B981', shape: 'circle', text: '✓ R2', size: 1 }});
     }}
     if (CFG.peakTime) {{
-      markers.push({{ time: CFG.peakTime, position: 'aboveBar', color: '#F5A623', shape: 'circle', text: 'PEAK', size: 2 }});
+      markers.push({{ time: CFG.peakTime, position: 'aboveBar', color: '#F5A623', shape: 'circle', text: '', size: 2 }});
     }}
   }}
   markers.sort((a, b) => a.time - b.time);
