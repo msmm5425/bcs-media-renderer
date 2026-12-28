@@ -489,26 +489,40 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     peak_pct = item["peak_pct"]
     dec = item["decimals"]
 
-    candles = item["candles"]
-    closes = [c["close"] for c in candles]
-    emas9 = _compute_ema(closes, period=9)
-    emas20 = _compute_ema(closes, period=20)
-    last_bar = candles[-1]
+    candles_full = item["candles"]
+    closes_full = [c["close"] for c in candles_full]
+    emas9_full = _compute_ema(closes_full, period=9)
+    emas20_full = _compute_ema(closes_full, period=20)
     fonts_css = _get_local_fonts_css()
 
     # Dynamic ticker size so long 1000x meme tickers never collide with top-right status pill
     ticker_len = len(ticker)
     ticker_font_px = 44 if ticker_len <= 7 else (38 if ticker_len <= 10 else 32)
 
-    # Determine key bar timestamps for boxes/beacons/callouts
+    # Determine key bar index on FULL candle history first, then anchor EARLY_R2 / EARLY_PEAK
+    # with ~16 pre-scan bars so SCAN REF always frames cleanly in the left-third (even on 104-bar live payloads)
     det_ts = item["detected_at"]
-    scan_idx = 0
+    scan_idx_full = 0
     best_dist = 10**18
-    for idx_c, c in enumerate(candles):
+    for idx_c, c in enumerate(candles_full):
         d = abs(c["time"] - det_ts)
         if d < best_dist:
             best_dist = d
-            scan_idx = idx_c
+            scan_idx_full = idx_c
+
+    if variant in ("EARLY_R2", "EARLY_PEAK") and scan_idx_full > 18 and (len(candles_full) - scan_idx_full) >= 12:
+        slice_start = max(0, scan_idx_full - 16)
+        candles = candles_full[slice_start:]
+        emas9 = emas9_full[slice_start:]
+        emas20 = emas20_full[slice_start:]
+        scan_idx = scan_idx_full - slice_start
+    else:
+        candles = candles_full
+        emas9 = emas9_full
+        emas20 = emas20_full
+        scan_idx = scan_idx_full
+
+    last_bar = candles[-1]
     if variant == "RESISTANCE_MAP":
         scan_idx = len(candles) - 1
     else:
@@ -932,7 +946,7 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   .right-vol-mask {{
     position: absolute;
     bottom: 29px;
-    background: linear-gradient(180deg, rgba(7,11,18,0) 0%, rgba(7,11,18,0.92) 26%, #070B12 100%);
+    background: linear-gradient(180deg, rgba(8,12,20,0) 0%, #080C14 14%, #080C14 100%);
     z-index: 15;
   }}
   .vol-divider {{
@@ -990,7 +1004,15 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   .ll-red .left-lvl-title {{ color: #F87171; font-size: 13.5px; }}
   .ll-red .left-lvl-pct {{ color: #F87171; }}
 
-  /* Custom Zero-Collision Rounded Right Y-Axis Price Pills */
+  /* Custom Zero-Collision Rounded Right Y-Axis Price Pills + Opaque Behind-Pill Shield */
+  .rp-shield {{
+    position: absolute;
+    transform: translateY(-50%);
+    height: 36px;
+    background: linear-gradient(180deg, rgba(8,12,20,0) 0%, #080C14 18%, #080C14 82%, rgba(8,12,20,0) 100%);
+    z-index: 23;
+    pointer-events: none;
+  }}
   .rp-pill {{
     position: absolute;
     transform: translateY(-50%);
@@ -1004,7 +1026,7 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     font-weight: 800;
     letter-spacing: -0.2px;
     z-index: 25;
-    box-shadow: 0 0 0 3.5px #080C14, 0 4px 12px rgba(0,0,0,0.55);
+    box-shadow: 0 0 0 4px #080C14, 0 4px 12px rgba(0,0,0,0.55);
     white-space: nowrap;
   }}
   .rp-gold {{
@@ -1669,11 +1691,11 @@ function renderTerminalChart() {{
       timeMask.style.width = (railRight + 12) + 'px';
       layer.appendChild(timeMask);
 
-      // 2) Right-axis volume-zone fade mask (hides irrelevant price ticks beside VOL bars) + subtle VOL divider + VOL tag
+      // 2) Right-axis volume-zone opaque mask (100% hides irrelevant price ticks beside VOL bars) + subtle VOL divider + VOL tag
       const volMask = document.createElement('div');
       volMask.className = 'right-vol-mask';
       volMask.style.left = (plotRight + 1) + 'px';
-      volMask.style.top = (volLineY - 4) + 'px';
+      volMask.style.top = (volLineY - 10) + 'px';
       volMask.style.width = psW + 'px';
       layer.appendChild(volMask);
 
@@ -1789,6 +1811,13 @@ function renderTerminalChart() {{
       relaxList(placedR, () => 29, maxY + 6);
 
       placedR.forEach((rp) => {{
+        const sh = document.createElement('div');
+        sh.className = 'rp-shield';
+        sh.style.left = (plotRight + 1) + 'px';
+        sh.style.width = psW + 'px';
+        sh.style.top = Math.round(rp.y) + 'px';
+        layer.appendChild(sh);
+
         const el = document.createElement('div');
         el.className = 'rp-pill ' + rp.cls;
         el.style.left = (plotRight + 7) + 'px';
