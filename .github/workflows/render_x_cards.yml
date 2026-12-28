@@ -93,23 +93,59 @@ jobs:
           BCS_NO_EXCHANGE_API: "1"
         run: |
           python -c '
-          import json, struct, time
+          import json, math, struct
           from pathlib import Path
           import render_x_card_runner as rx
 
           now = 1798416000
-          def mk_candles(base_px, n=72, step=900, drift=0.0025):
+          def mk_wave_candles(anchors, step=900, end_ts=now, seed=1):
+              """Generate realistic exchange-style OHLCV wave candles from (bar_idx, target_price) anchors."""
+              total = anchors[-1][0] + 1
               rows = []
-              p = base_px * 0.94
-              for i in range(n):
-                  t = (now - (n - 1 - i) * step) * 1000
-                  o = p
-                  c = p * (1.0 + drift + (0.004 if i % 3 == 0 else -0.0018))
-                  h = max(o, c) * 1.008
-                  l = min(o, c) * 0.993
-                  rows.append([t, round(o, 6), round(h, 6), round(l, 6), round(c, 6), round(12000 + i * 320, 1)])
-                  p = c
+              prev_c = anchors[0][1]
+              for i in range(total):
+                  # Piecewise linear interpolation between anchors
+                  tgt = anchors[-1][1]
+                  for k in range(len(anchors) - 1):
+                      i0, p0 = anchors[k]
+                      i1, p1 = anchors[k + 1]
+                      if i0 <= i <= i1:
+                          frac = (i - i0) / max(1, (i1 - i0))
+                          tgt = p0 + (p1 - p0) * frac
+                          break
+                  wobble = math.sin(i * 1.37 + seed) * 0.0045 + math.cos(i * 2.61 + seed * 1.7) * 0.0032
+                  c = tgt * (1.0 + wobble) if i < total - 1 else tgt
+                  o = prev_c
+                  body = abs(c - o)
+                  wick_u = max(o, c) * (0.0022 + 0.0038 * abs(math.sin(i * 3.1 + seed)))
+                  wick_d = min(o, c) * (0.0020 + 0.0035 * abs(math.cos(i * 2.3 + seed)))
+                  h = max(o, c) + wick_u
+                  l = max(1e-9, min(o, c) - wick_d)
+                  vol_mult = 1.0 + 2.8 * (body / max(o, 1e-9) * 45.0) + (2.4 if i % 11 == 5 else 0.0)
+                  vol = round(14000 * vol_mult * (0.65 + 0.55 * abs(math.sin(i * 1.9 + seed))), 1)
+                  t = (end_ts - (total - 1 - i) * step) * 1000
+                  rows.append([t, round(o, 6), round(h, 6), round(l, 6), round(c, 6), vol])
+                  prev_c = c
               return rows
+
+          # 1) SOLUSDT (BINANCE 15M RESISTANCE_MAP): Dip -> recovery -> tight consolidation inside SCAN REF box (182.500)
+          sol_c = mk_wave_candles([
+              (0, 179.5), (10, 181.2), (18, 174.6), (26, 176.8), (34, 173.4),
+              (43, 178.9), (50, 181.8), (56, 181.2), (61, 182.5),
+          ], step=900, end_ts=now, seed=11)
+
+          # 2) AEROUSDT (BYBIT 15M EARLY_R2): Base in SCAN REF (1.24) -> pullback -> breakout -> R1 -> R2 HIT (1.426)
+          aero_c = mk_wave_candles([
+              (0, 1.212), (7, 1.226), (13, 1.186), (18, 1.214), (22, 1.240),
+              (29, 1.318), (36, 1.298), (44, 1.305), (52, 1.348), (58, 1.388), (62, 1.428),
+          ], step=900, end_ts=now, seed=23)
+
+          # 3) 4USDT (BINANCE 1H EARLY_PEAK): Base in SCAN REF (0.0425) -> impulsive multi-wave rally to PEAK (0.0561)
+          num_c = mk_wave_candles([
+              (0, 0.0418), (5, 0.0410), (10, 0.0425),
+              (17, 0.0472), (21, 0.0456), (27, 0.0504), (32, 0.0488),
+              (38, 0.0528), (43, 0.0562), (46, 0.0548), (48, 0.0556),
+          ], step=3600, end_ts=now, seed=37)
 
           sample = {
               "items": [
@@ -128,18 +164,18 @@ jobs:
                           {"label": "R4", "price": 237.25, "pct": 30.0},
                           {"label": "R5", "price": 255.5, "pct": 40.0},
                       ],
-                      "candles_15m": mk_candles(182.5, 68, 900, 0.0012),
+                      "candles_15m": sol_c,
                   },
                   {
                       "signal_id": "dry_bybit_aero",
                       "symbol": "AEROUSDT",
                       "exchange": "BYBIT_EXCLUSIVE",
                       "card_type": "EARLY_R2",
-                      "detected_at": now - 7 * 3600,
+                      "detected_at": now - 40 * 900,
                       "ref_price": 1.24,
                       "sl_price": 1.1656,
-                      "peak_price_7d": 1.448,
-                      "peak_pct_7d": 16.8,
+                      "peak_price_7d": 1.432,
+                      "peak_pct_7d": 15.5,
                       "highest_level_crossed": 2,
                       "levels": [
                           {"label": "R1", "price": 1.3392, "pct": 8.0},
@@ -148,14 +184,14 @@ jobs:
                           {"label": "R4", "price": 1.612, "pct": 30.0},
                           {"label": "R5", "price": 1.736, "pct": 40.0},
                       ],
-                      "candles_15m": mk_candles(1.24, 72, 900, 0.0034),
+                      "candles_15m": aero_c,
                   },
                   {
                       "signal_id": "dry_num_4usdt",
                       "symbol": "4USDT",
                       "exchange": "BINANCE",
                       "card_type": "EARLY_PEAK",
-                      "detected_at": now - 11 * 3600,
+                      "detected_at": now - 38 * 3600,
                       "closed_at": now - 1800,
                       "ref_price": 0.0425,
                       "sl_price": 0.03995,
@@ -170,8 +206,8 @@ jobs:
                           {"label": "R4", "price": 0.05525, "pct": 30.0},
                           {"label": "R5", "price": 0.0595, "pct": 40.0},
                       ],
-                      "candles_15m": mk_candles(0.0425, 76, 900, 0.0046),
-                      "candles_1h": mk_candles(0.0425, 42, 3600, 0.009),
+                      "candles_15m": num_c,
+                      "candles_1h": num_c,
                   },
               ]
           }
