@@ -80,13 +80,16 @@ jobs:
             "https://api.github.com/repos/${CORE_REPO}/contents/${PAYLOAD_REL}?ref=main" \
             -o /tmp/bcs_weekly_payload.json
 
-      - name: Render Monday Cinema Top 2 + Regret SL 2 video (YouTube + Operator DM) & protected text (Free Channel)
+      - name: Render Monday Cinema Top 2 + Regret SL 2 video (YouTube + Operator DM) & 4-channel summary
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           ADMIN_TELEGRAM_ID: ${{ secrets.ADMIN_TELEGRAM_ID }}
           OPERATOR_BOT_TOKEN: ${{ secrets.OPERATOR_BOT_TOKEN }}
           OPERATOR_CHAT_ID: ${{ secrets.OPERATOR_CHAT_ID }}
           OPERATOR_DM_ENABLED: ${{ vars.OPERATOR_DM_ENABLED || 'true' }}
+          COMMERCIAL_CHANNEL_ID: ${{ secrets.COMMERCIAL_CHANNEL_ID }}
+          PAID_CH_SHORT_ID: ${{ secrets.PAID_CH_SHORT_ID }}
+          PAID_CH_SWING_ID: ${{ secrets.PAID_CH_SWING_ID }}
           FREE_CHANNEL_ID: ${{ secrets.FREE_CHANNEL_ID }}
           FREE_CHANNEL_URL: ${{ vars.FREE_CHANNEL_URL }}
           BOT_USERNAME: ${{ vars.BOT_USERNAME }}

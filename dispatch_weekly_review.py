@@ -7,7 +7,7 @@ from __future__ import annotations
 import html
 import re
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from config import to_float
 
@@ -54,9 +54,13 @@ def build_weekly_review_caption(
     sl2: List[Dict[str, Any]],
     bot_username: str,
     date_label: str = "",
-) -> Tuple[str, Dict[str, Any]]:
+    *,
+    youtube_url: str = "",
+    include_cta: bool = True,
+) -> Tuple[str, Optional[Dict[str, Any]]]:
     dt_lbl = date_label or datetime.now(tz=timezone.utc).strftime("%Y-%m-%d")
     bot_clean = str(bot_username or "").lstrip("@").strip()
+    yt_clean = str(youtube_url or "").strip()
 
     top_lines = "\n".join(
         f"• ${html.escape(str(s.get('symbol') or '').upper())} — 7D Peak Move: +{compute_signal_peak_pct(s):.1f}%"
@@ -64,29 +68,29 @@ def build_weekly_review_caption(
     ) or "• None logged"
 
     sl_lines = "\n".join(
-        f"• ${html.escape(str(s.get('symbol') or '').upper())} — Invalidation Ref (SL): {compute_signal_sl_pct(s):.1f}%"
+        f"• ${html.escape(str(s.get('symbol') or '').upper())} — Invalidation Ref: {compute_signal_sl_pct(s):.1f}%"
         for s in (sl2 or [])[:2]
     ) or "• None logged"
 
     caption = (
         f"<b>📊 Weekly Technical Review — Top 2 &amp; SL 2 ({html.escape(dt_lbl)})</b>\n\n"
-        f"<blockquote><b>Weekly Reference Metrics</b>\n"
-        f"• <b>7D Peak Move Avg:</b> {html.escape(str(metrics.get('peak_move_avg_7d_display', '+0.0%')))}\n"
-        f"• <b>Avg SL:</b> {html.escape(str(metrics.get('avg_sl_display', 'N/A (0 SL Hits)')))}</blockquote>\n\n"
         f"<blockquote><b>Top 2 Peak Moves</b>\n{top_lines}</blockquote>\n\n"
-        f"<blockquote><b>2 Invalidation Reviews (SL)</b>\n{sl_lines}</blockquote>\n\n"
+        f"<blockquote><b>2 Invalidation Reviews</b>\n{sl_lines}</blockquote>\n\n"
         f"<i>Objective 7-day technical scanner review across Binance &amp; Bybit Exclusive. Not financial advice.</i>"
     )
     assert_no_forbidden_weekly_metrics(caption)
 
-    reply_markup = {
-        "inline_keyboard": [
+    rows: List[List[Dict[str, Any]]] = []
+    if yt_clean.startswith("https://youtu"):
+        rows.append([{"text": "▶ Watch Weekly Review on YouTube", "url": yt_clean}])
+    if include_cta and bot_clean:
+        rows.append(
             [
                 {
-                    "text": "🚀 Access Real-Time Scanner + Live Dashboard",
+                    "text": "⚡ Start 24h Free Trial · Real-Time Scanner",
                     "url": f"https://t.me/{bot_clean}?start=weekly",
                 }
             ]
-        ]
-    }
+        )
+    reply_markup = {"inline_keyboard": rows} if rows else None
     return caption, reply_markup

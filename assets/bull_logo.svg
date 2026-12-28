@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs>
+    <radialGradient id="bgGrad" cx="50%" cy="38%" r="62%">
+      <stop offset="0%" stop-color="#1A2233"/>
+      <stop offset="100%" stop-color="#070A10"/>
+    </radialGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE047"/>
+      <stop offset="50%" stop-color="#F5A623"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+    <linearGradient id="hornGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+  </defs>
+  <circle cx="60" cy="60" r="56" fill="url(#bgGrad)" stroke="url(#goldGrad)" stroke-width="4.5"/>
+  <circle cx="60" cy="60" r="49" fill="none" stroke="rgba(245,166,35,0.28)" stroke-width="1.5"/>
+  <!-- Left & Right Swept Horns -->
+  <path d="M35 45 C22 39, 18 26, 26 19 C28 29, 34 33, 44 37 Z" fill="url(#hornGrad)"/>
+  <path d="M85 45 C98 39, 102 26, 94 19 C92 29, 86 33, 76 37 Z" fill="url(#hornGrad)"/>
+  <!-- Geometric Cyber Bull Head -->
+  <polygon points="41,38 60,33 79,38 85,54 75,77 60,91 45,77 35,54" fill="#0E1420" stroke="url(#goldGrad)" stroke-width="3" stroke-linejoin="round"/>
+  <!-- Brow & Cheek Facets -->
+  <polyline points="37,52 50,56 60,51 70,56 83,52" fill="none" stroke="rgba(245,166,35,0.65)" stroke-width="2" stroke-linejoin="round"/>
+  <polyline points="45,77 52,66 60,72 68,66 75,77" fill="none" stroke="rgba(245,166,35,0.45)" stroke-width="1.8" stroke-linejoin="round"/>
+  <!-- Glowing Eyes -->
+  <polygon points="43,57 53,59 49,63" fill="#10B981"/>
+  <polygon points="77,57 67,59 71,63" fill="#10B981"/>
+  <!-- Nose Ring & Snout -->
+  <polygon points="52,76 60,73 68,76 64,86 60,88 56,86" fill="#172031" stroke="url(#goldGrad)" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M54 88 A7 7 0 1 0 66 88" fill="none" stroke="#FDE047" stroke-width="3" stroke-linecap="round"/>
+</svg>

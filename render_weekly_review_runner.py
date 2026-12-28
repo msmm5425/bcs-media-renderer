@@ -35,11 +35,8 @@ TMP_CHARTS_DIR = "tmp_charts"
 
 
 def build_weekly_overlay_html(payload: Dict[str, Any]) -> str:
-    """Build 1920x1080 dark-mode 16:9 summary card HTML strictly compliant with Non-Advisory rules."""
+    """Build 1920x1080 dark-mode 16:9 summary card HTML strictly compliant with Non-Advisory rules (ZERO averages)."""
     date_str = str(payload.get("date_str") or "")
-    metrics = payload.get("metrics") or {}
-    peak_disp = str(metrics.get("peak_move_avg_7d_display") or "+0.0%")
-    sl_disp = str(metrics.get("avg_sl_display") or "N/A (0 SL Hits)")
     top2 = list(payload.get("top2") or [])[:2]
     sl2 = list(payload.get("sl2") or [])[:2]
 
@@ -51,9 +48,9 @@ def build_weekly_overlay_html(payload: Dict[str, Any]) -> str:
 
     sl_cards = "".join(
         f'<div class="item sl"><div class="sym">${html.escape(str(s.get("symbol", "")))}</div>'
-        f'<div class="val">Invalidation Ref (SL): {compute_signal_sl_pct(s):.1f}%</div></div>'
+        f'<div class="val">Invalidation Ref: {compute_signal_sl_pct(s):.1f}%</div></div>'
         for s in sl2
-    ) or '<div class="item">No SL hits</div>'
+    ) or '<div class="item">No invalidation logs</div>'
 
     html_doc = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><style>
@@ -61,27 +58,18 @@ body{{margin:0;width:1920px;height:1080px;background:#0b0f17;color:#e6edf7;font-
 .hdr{{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #1f2a3d;padding-bottom:24px;}}
 .title{{font-size:52px;font-weight:800;color:#38bdf8;}}
 .date{{font-size:32px;color:#8a9bb5;}}
-.metrics{{display:grid;grid-template-columns:1fr 1fr;gap:36px;margin:28px 0;}}
-.mbox{{background:#131a26;border:2px solid #1f2a3d;border-radius:20px;padding:34px 40px;}}
-.mlbl{{font-size:28px;color:#8a9bb5;margin-bottom:10px;}}
-.mval{{font-size:66px;font-weight:900;}}
-.mval.g{{color:#22c55e;}} .mval.r{{color:#ef4444;}}
-.cols{{display:grid;grid-template-columns:1fr 1fr;gap:36px;flex:1;}}
-.col{{background:#131a26;border:1px solid #1f2a3d;border-radius:20px;padding:32px;}}
-.col h2{{margin:0 0 22px;font-size:34px;color:#e6edf7;}}
-.item{{background:#0d131d;border-radius:14px;padding:24px;margin-bottom:18px;border-left:6px solid #38bdf8;}}
+.cols{{display:grid;grid-template-columns:1fr 1fr;gap:36px;flex:1;margin:32px 0;}}
+.col{{background:#131a26;border:1px solid #1f2a3d;border-radius:20px;padding:36px;}}
+.col h2{{margin:0 0 24px;font-size:36px;color:#e6edf7;}}
+.item{{background:#0d131d;border-radius:14px;padding:28px;margin-bottom:20px;border-left:6px solid #38bdf8;}}
 .item.win{{border-left-color:#22c55e;}} .item.sl{{border-left-color:#ef4444;}}
-.sym{{font-size:36px;font-weight:800;}} .val{{font-size:30px;color:#cbd5e1;margin-top:8px;}}
+.sym{{font-size:40px;font-weight:800;}} .val{{font-size:32px;color:#cbd5e1;margin-top:10px;}}
 .foot{{text-align:center;color:#8a9bb5;font-size:24px;padding-top:20px;}}
 </style></head><body>
 <div class="hdr"><div class="title">BCS Bull Engine · Weekly Technical Review — Top 2 + SL 2</div><div class="date">{html.escape(date_str)} · @bcs_scn</div></div>
-<div class="metrics">
-  <div class="mbox"><div class="mlbl">7D Peak Move Avg (%)</div><div class="mval g">{html.escape(peak_disp)}</div></div>
-  <div class="mbox"><div class="mlbl">Avg SL (%)</div><div class="mval r">{html.escape(sl_disp)}</div></div>
-</div>
 <div class="cols">
   <div class="col"><h2>Top 2 Peak Moves</h2>{top_cards}</div>
-  <div class="col"><h2>2 Invalidation Reviews (SL)</h2>{sl_cards}</div>
+  <div class="col"><h2>2 Invalidation Reviews</h2>{sl_cards}</div>
 </div>
 <div class="foot">@bcs_scn · Automated 7-day technical scanner log across Binance &amp; Bybit Exclusive. Objective metrics only — Not financial advice.</div>
 </body></html>"""
@@ -123,11 +111,8 @@ def render_weekly_mp4(payload: Dict[str, Any], out_mp4: str) -> str:
 
 
 def build_weekly_x_main_post(payload: Dict[str, Any]) -> str:
-    """Build strictly Non-Advisory, 0-link English X post for Sunday Weekly Top 2 + SL 2 video."""
+    """Build strictly Non-Advisory, 0-link English X post for Weekly Top 2 + SL 2 video (ZERO averages)."""
     date_str = str(payload.get("date_str") or "")
-    metrics = payload.get("metrics") or {}
-    peak_disp = str(metrics.get("peak_move_avg_7d_display") or "+0.0%")
-    sl_disp = str(metrics.get("avg_sl_display") or "N/A (0 SL Hits)")
     top2 = list(payload.get("top2") or [])[:2]
     sl2 = list(payload.get("sl2") or [])[:2]
 
@@ -138,14 +123,12 @@ def build_weekly_x_main_post(payload: Dict[str, Any]) -> str:
     sl_str = ", ".join(
         f"${str(s.get('symbol') or '').replace('USDT', '').upper()} ({compute_signal_sl_pct(s):.1f}%)"
         for s in sl2
-    ) or "0 SL Hits"
+    ) or "0 Invalidations"
 
     post = (
-        f"📊 Weekly Technical Review — Top 2 & SL 2 ({date_str})\n\n"
-        f"• 7D Peak Move Avg: {peak_disp}\n"
-        f"• Avg SL: {sl_disp}\n"
+        f"📊 Weekly Technical Review — Top 2 & 2 Invalidation Reviews ({date_str})\n\n"
         f"• Top 2 Peak Moves: {top_str}\n"
-        f"• Invalidation Reviews (SL): {sl_str}\n\n"
+        f"• 2 Invalidation Reviews: {sl_str}\n\n"
         "#Crypto #Altcoins\n\n"
         "Automated 7-day technical scanner log only. Not financial advice (NFA)."
     )

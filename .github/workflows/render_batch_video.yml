@@ -88,6 +88,7 @@ jobs:
           OPERATOR_BOT_TOKEN: ${{ secrets.OPERATOR_BOT_TOKEN }}
           OPERATOR_CHAT_ID: ${{ secrets.OPERATOR_CHAT_ID }}
           OPERATOR_DM_ENABLED: ${{ vars.OPERATOR_DM_ENABLED || 'true' }}
+          TELEGRAM_SEND_DETECTION_VIDEO: ${{ vars.TELEGRAM_SEND_DETECTION_VIDEO || 'false' }}
           FREE_CHANNEL_ID: ${{ secrets.FREE_CHANNEL_ID }}
           FREE_CHANNEL_URL: ${{ vars.FREE_CHANNEL_URL }}
           BOT_USERNAME: ${{ vars.BOT_USERNAME }}

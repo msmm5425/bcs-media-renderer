@@ -201,7 +201,6 @@ def build_top4_cover_html(payload: Dict[str, Any]) -> str:
     """Build 1920x1080 dark-mode Cover / Thumbnail card for TOP 4 Profit Trailing Replay (ZERO TP, @bcs_scn)."""
     date_str = str(payload.get("date_str") or "")
     items = list(payload.get("items") or [])[:4]
-    avg_peak = sum(to_float(it.get("peak_pct_7d"), 0.0) for it in items) / max(len(items), 1)
 
     cards_html = []
     for rank, it in enumerate(items, start=1):
@@ -232,11 +231,8 @@ body{{width:1920px;height:1080px;background:radial-gradient(circle at 18% 12%,#1
 .badge-r{{text-align:right;font-family:monospace;}}
 .handle{{font-size:32px;font-weight:900;color:#00e5ff;}}
 .date{{font-size:24px;color:#8fa3bf;margin-top:6px;}}
-.avg-bar{{display:flex;align-items:center;justify-content:space-between;background:rgba(0,255,157,0.09);border:2px solid rgba(0,255,157,0.42);border-radius:18px;padding:22px 34px;margin:24px 0;}}
-.avg-lbl{{font-size:28px;font-weight:700;color:#cbd5e1;}}
-.avg-val{{font-family:monospace;font-size:52px;font-weight:900;color:#00ff9d;}}
-.grid{{display:grid;grid-template-columns:1fr 1fr;gap:28px;flex:1;}}
-.card{{background:linear-gradient(180deg,rgba(12,24,48,0.95),rgba(7,15,31,0.95));border:2px solid rgba(0,229,255,0.26);border-left:8px solid #00ff9d;border-radius:20px;padding:28px 34px;display:flex;flex-direction:column;justify-content:space-between;}}
+.grid{{display:grid;grid-template-columns:1fr 1fr;gap:28px;flex:1;margin:28px 0;}}
+.card{{background:linear-gradient(180deg,rgba(12,24,48,0.95),rgba(7,15,31,0.95));border:2px solid rgba(0,229,255,0.26);border-left:8px solid #00ff9d;border-radius:20px;padding:30px 36px;display:flex;flex-direction:column;justify-content:space-between;}}
 .rank{{font-family:monospace;font-size:20px;font-weight:700;color:#38bdf8;letter-spacing:0.06em;}}
 .sym{{font-family:monospace;font-size:48px;font-weight:900;color:#ffffff;margin-top:6px;}}
 .peak{{font-family:monospace;font-size:56px;font-weight:900;color:#00ff9d;margin-top:4px;}}
@@ -254,10 +250,6 @@ body{{width:1920px;height:1080px;background:radial-gradient(circle at 18% 12%,#1
     <div class="handle">{html.escape(WATERMARK_HANDLE)}</div>
     <div class="date">{html.escape(date_str)} · Binance &amp; Bybit Excl</div>
   </div>
-</div>
-<div class="avg-bar">
-  <div class="avg-lbl">4-Coin Average Peak Expansion (Closed Strategies)</div>
-  <div class="avg-val">+{avg_peak:.1f}%</div>
 </div>
 <div class="grid">{''.join(cards_html)}</div>
 <div class="foot">

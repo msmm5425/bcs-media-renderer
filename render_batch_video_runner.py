@@ -588,9 +588,11 @@ def render_batch_from_payload(payload_path: str) -> Dict[str, Any]:
     admin_id = str(os.getenv("ADMIN_TELEGRAM_ID") or "").strip()
     op_token, op_chat_id = resolve_operator_target(token, admin_id)
     op_dm_enabled = str(os.getenv("OPERATOR_DM_ENABLED", "true") or "true").strip().lower() not in ("0", "false", "no", "off")
+    send_detection_video = str(os.getenv("TELEGRAM_SEND_DETECTION_VIDEO", "false") or "false").strip().lower() in ("1", "true", "yes", "on")
     free_ch_url = str(os.getenv("FREE_CHANNEL_URL") or "").strip()
 
-    # MODE A: X 2-Coin Pack (each coin >= 240m) -> Operator DM ONLY (NO YouTube, NO Free Channel video!)
+    # MODE A: X 2-Coin Pack -> Disabled for Operator DM by default (`TELEGRAM_SEND_DETECTION_VIDEO=false`;
+    # replaced by 4:5 PNG capture cards in render_x_card_runner.py). YouTube 4-Coin Mode B stays 100% untouched!
     if is_x_mode:
         x_out = os.path.join(TMP_VIDEOS_DIR, "x_part1.mp4")
         ok_x, err_x = concat_mp4_lossless_copy(uniform_clips[:2], x_out)
@@ -602,20 +604,23 @@ def render_batch_from_payload(payload_path: str) -> Dict[str, Any]:
             total_dur,
             max_bytes=int(getattr(cfg, "X_CAPTURE_TELEGRAM_MAX_BYTES", 46 * 1024 * 1024)),
         )
-        if op_dm_enabled and op_token and op_chat_id:
+        op_sent = False
+        if send_detection_video and op_dm_enabled and op_token and op_chat_id:
             dm_spec = build_operator_part_dm_spec(
                 items[:2], 1, batch_id, "", free_ch_url, delay_hours=12, total_parts=1
             )
             if lead_thumb_path:
                 _tg_send_photo(op_token, op_chat_id, lead_thumb_path, caption=dm_spec["thumb_caption"])
-            _tg_send_video(
+            op_sent = _tg_send_video(
                 op_token,
                 op_chat_id,
                 x_out,
                 caption=dm_spec["video_caption"],
                 reply_markup=dm_spec["x_reply_markup"],
             )
-        return {"ok": True, "mode": "x_2coin", "batch_id": batch_id, "youtube_url": "", "outputs": {"x_part1": x_out}}
+        else:
+            print("[render_batch_video_runner] Skipped Operator DM detection video (TELEGRAM_SEND_DETECTION_VIDEO=false)")
+        return {"ok": True, "mode": "x_2coin", "batch_id": batch_id, "youtube_url": "", "operator_video_sent": op_sent, "outputs": {"x_part1": x_out}}
 
     # MODE B: YouTube 4-Coin Pack (each coin >= 360m) -> YouTube Data API ONLY (ZERO Free Channel video!)
     yt_out = os.path.join(TMP_VIDEOS_DIR, "youtube_batch.mp4")

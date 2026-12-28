@@ -1,0 +1,199 @@
+name: Render 4:5 X Premium Capture Cards
+
+on:
+  repository_dispatch:
+    types: [render_x_cards]
+  workflow_dispatch:
+    inputs:
+      payload_path:
+        description: "Relative path inside private dual-engine-core (e.g. queue/x_card_payload.json)"
+        required: false
+        default: "queue/x_card_payload.json"
+        type: string
+      dry_run:
+        description: "Render 3 sample PNG cards (Binance / Bybit / 4USDT) without sending Telegram messages"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bcs-x-cards
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout public media renderer
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "requirements.txt"
+
+      - name: Install Python packages
+        run: pip install -q -r requirements.txt
+
+      - name: Cache Playwright Chromium
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-1.49.1-${{ hashFiles('requirements.txt') }}
+
+      - name: Install Playwright Chromium & system deps
+        run: |
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" != "true" ]; then
+            playwright install --with-deps chromium
+          else
+            playwright install-deps chromium
+          fi
+
+      - name: Ensure Noto fonts
+        run: |
+          fc-list | grep -qi "Noto" || (sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-core fonts-noto-cjk)
+
+      - name: Fetch pre-bundled 4:5 card payload ephemerally from private core
+        if: ${{ !inputs.dry_run }}
+        env:
+          CORE_READ_PAT: ${{ secrets.CORE_READ_PAT }}
+          CORE_REPO: msmm5425/dual-engine-core
+          PAYLOAD_REL: ${{ github.event.client_payload.payload_path || inputs.payload_path || 'queue/x_card_payload.json' }}
+        run: |
+          set -euo pipefail
+          curl -fsSL \
+            -H "Authorization: Bearer ${CORE_READ_PAT}" \
+            -H "Accept: application/vnd.github.raw+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${CORE_REPO}/contents/${PAYLOAD_REL}?ref=main" \
+            -o /tmp/bcs_x_card_payload.json
+          python -c 'import json; d=json.load(open("/tmp/bcs_x_card_payload.json")); print("X Card Payload ready: items=" + str(len(d.get("items", []))))'
+
+      - name: Render 1200x1500 4:5 PNG cards & deliver to Operator @an_roro_bot
+        if: ${{ !inputs.dry_run }}
+        env:
+          OPERATOR_BOT_TOKEN: ${{ secrets.OPERATOR_BOT_TOKEN }}
+          OPERATOR_CHAT_ID: ${{ secrets.OPERATOR_CHAT_ID }}
+          OPERATOR_DM_ENABLED: ${{ vars.OPERATOR_DM_ENABLED || 'true' }}
+          BCS_NO_EXCHANGE_API: "1"
+        run: python render_x_card_runner.py --payload /tmp/bcs_x_card_payload.json
+
+      - name: Dry-run render 3 sample 4:5 PNG cards (Binance / Bybit / 4USDT)
+        if: ${{ inputs.dry_run }}
+        env:
+          BCS_NO_EXCHANGE_API: "1"
+        run: |
+          python -c '
+          import json, struct, time
+          from pathlib import Path
+          import render_x_card_runner as rx
+
+          now = 1798416000
+          def mk_candles(base_px, n=72, step=900, drift=0.0025):
+              rows = []
+              p = base_px * 0.94
+              for i in range(n):
+                  t = (now - (n - 1 - i) * step) * 1000
+                  o = p
+                  c = p * (1.0 + drift + (0.004 if i % 3 == 0 else -0.0018))
+                  h = max(o, c) * 1.008
+                  l = min(o, c) * 0.993
+                  rows.append([t, round(o, 6), round(h, 6), round(l, 6), round(c, 6), round(12000 + i * 320, 1)])
+                  p = c
+              return rows
+
+          sample = {
+              "items": [
+                  {
+                      "signal_id": "dry_binance_sol",
+                      "symbol": "SOLUSDT",
+                      "exchange": "BINANCE",
+                      "card_type": "RESISTANCE_MAP",
+                      "detected_at": now,
+                      "ref_price": 182.5,
+                      "sl_price": 171.55,
+                      "levels": [
+                          {"label": "R1", "price": 197.1, "pct": 8.0},
+                          {"label": "R2", "price": 209.88, "pct": 15.0},
+                          {"label": "R3", "price": 222.65, "pct": 22.0},
+                          {"label": "R4", "price": 237.25, "pct": 30.0},
+                          {"label": "R5", "price": 255.5, "pct": 40.0},
+                      ],
+                      "candles_15m": mk_candles(182.5, 68, 900, 0.0012),
+                  },
+                  {
+                      "signal_id": "dry_bybit_aero",
+                      "symbol": "AEROUSDT",
+                      "exchange": "BYBIT_EXCLUSIVE",
+                      "card_type": "EARLY_R2",
+                      "detected_at": now - 7 * 3600,
+                      "ref_price": 1.24,
+                      "sl_price": 1.1656,
+                      "peak_price_7d": 1.448,
+                      "peak_pct_7d": 16.8,
+                      "highest_level_crossed": 2,
+                      "levels": [
+                          {"label": "R1", "price": 1.3392, "pct": 8.0},
+                          {"label": "R2", "price": 1.426, "pct": 15.0},
+                          {"label": "R3", "price": 1.5128, "pct": 22.0},
+                          {"label": "R4", "price": 1.612, "pct": 30.0},
+                          {"label": "R5", "price": 1.736, "pct": 40.0},
+                      ],
+                      "candles_15m": mk_candles(1.24, 72, 900, 0.0034),
+                  },
+                  {
+                      "signal_id": "dry_num_4usdt",
+                      "symbol": "4USDT",
+                      "exchange": "BINANCE",
+                      "card_type": "EARLY_PEAK",
+                      "detected_at": now - 11 * 3600,
+                      "closed_at": now - 1800,
+                      "ref_price": 0.0425,
+                      "sl_price": 0.03995,
+                      "peak_price_7d": 0.0561,
+                      "peak_pct_7d": 32.0,
+                      "highest_level_crossed": 4,
+                      "hold_time": "10h 30m",
+                      "levels": [
+                          {"label": "R1", "price": 0.0459, "pct": 8.0},
+                          {"label": "R2", "price": 0.04888, "pct": 15.0},
+                          {"label": "R3", "price": 0.05185, "pct": 22.0},
+                          {"label": "R4", "price": 0.05525, "pct": 30.0},
+                          {"label": "R5", "price": 0.0595, "pct": 40.0},
+                      ],
+                      "candles_15m": mk_candles(0.0425, 76, 900, 0.0046),
+                      "candles_1h": mk_candles(0.0425, 42, 3600, 0.009),
+                  },
+              ]
+          }
+          Path("/tmp/dry_x_cards.json").write_text(json.dumps(sample), encoding="utf-8")
+          res = rx.run_x_cards_from_payload("/tmp/dry_x_cards.json", dry_run_dir="/tmp/dry_x_out")
+          assert res["rendered"] == 3, res
+          for fp in res["files"]:
+              b = Path(fp).read_bytes()
+              assert b[:8] == b"\x89PNG\r\n\x1a\n", fp
+              w, h = struct.unpack(">II", b[16:24])
+              print(f"DRY_RUN_PNG_OK {Path(fp).name}: {w}x{h} ({len(b)} bytes)")
+              assert (w, h) == (1200, 1500), f"Bad dims {(w, h)} for {fp}"
+          '
+
+      - name: Upload dry-run PNG artifacts for visual inspection
+        if: ${{ inputs.dry_run }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: x-cards-dry-run-pngs
+          path: /tmp/dry_x_out/*.png
+          retention-days: 3
+
+      - name: Cleanup ephemeral payload & temporary artifacts
+        if: always()
+        run: rm -rf /tmp/bcs_x_card_payload.json tmp_x_cards data

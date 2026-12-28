@@ -93,6 +93,7 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
                         "ADMIN_TELEGRAM_ID": "111222333",
                         "OPERATOR_BOT_TOKEN": "op_tok",
                         "OPERATOR_CHAT_ID": "111222333",
+                        "TELEGRAM_SEND_DETECTION_VIDEO": "false",
                         "FREE_CHANNEL_ID": "-100999888777",
                         "FREE_CHANNEL_URL": "https://t.me/example_free",
                     },
@@ -103,9 +104,9 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
 
             self.assertTrue(res["ok"])
             self.assertEqual(res["mode"], "x_2coin")
-            self.assertEqual(m_photo.call_count, 1)
-            self.assertEqual(m_video.call_count, 1)
-            self.assertEqual(m_video.call_args.args[0], "op_tok")
+            self.assertFalse(res["operator_video_sent"])
+            self.assertEqual(m_photo.call_count, 0)
+            self.assertEqual(m_video.call_count, 0)
             self.assertEqual(m_msg.call_count, 0)
 
     def test_weekly_review_video_operator_only_and_protected_text_free_channel(self):
@@ -117,10 +118,15 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
             [{"symbol": "ARBUSDT", "ref_price": 1.0, "sl_price": 0.94, "status": "SL_HIT"}],
             bot_username="bcs_pay_bot",
             date_label="2026-12-27",
+            youtube_url="https://youtu.be/mon123",
+            include_cta=True,
         )
         self.assertNotIn("<pre>", cap)
         self.assertNotIn("<code>", cap)
-        self.assertEqual(mk["inline_keyboard"][0][0]["url"], "https://t.me/bcs_pay_bot?start=weekly")
+        self.assertNotIn("Peak Move Avg", cap)
+        self.assertNotIn("Avg SL", cap)
+        self.assertEqual(mk["inline_keyboard"][0][0]["url"], "https://youtu.be/mon123")
+        self.assertEqual(mk["inline_keyboard"][1][0]["url"], "https://t.me/bcs_pay_bot?start=weekly")
 
         with tempfile.TemporaryDirectory() as td:
             wp = os.path.join(td, "weekly.json")
@@ -163,6 +169,7 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
                 mock.patch.object(cre, "_tg_send_video", return_value=True) as m_video,
                 mock.patch.object(cre, "_upload_cinema_report_to_youtube", return_value="https://youtu.be/mon123") as m_yt,
                 mock.patch("requests.post", side_effect=_fake_post),
+                mock.patch("time.sleep", return_value=None),
                 mock.patch.dict(
                     os.environ,
                     {
@@ -170,6 +177,9 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
                         "ADMIN_TELEGRAM_ID": "111222333",
                         "OPERATOR_BOT_TOKEN": "op_tok",
                         "OPERATOR_CHAT_ID": "111222333",
+                        "COMMERCIAL_CHANNEL_ID": "-100111",
+                        "PAID_CH_SHORT_ID": "-100222",
+                        "PAID_CH_SWING_ID": "-100333",
                         "FREE_CHANNEL_ID": "-100999888777",
                         "BOT_USERNAME": "example_bot",
                     },
@@ -185,9 +195,58 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
             self.assertEqual(m_video.call_count, 1)
             self.assertEqual(m_video.call_args.args[0], "op_tok")
             self.assertEqual(m_yt.call_count, 1)
-            self.assertEqual(len(calls), 1)
-            self.assertIn("/botpay_tok/sendMessage", calls[0]["url"])
-            self.assertIs(calls[0]["json"]["protect_content"], True)
+            # Option 8-B: 4 channels notified strictly in order (Commercial -> Paid Short -> Paid Swing -> Free) with YT link button
+            self.assertEqual(len(calls), 4)
+            self.assertEqual([c["json"]["chat_id"] for c in calls], ["-100111", "-100222", "-100333", "-100999888777"])
+            self.assertIs(calls[0]["json"]["protect_content"], False)
+            self.assertIs(calls[1]["json"]["protect_content"], True)
+            self.assertIs(calls[2]["json"]["protect_content"], True)
+            self.assertIs(calls[3]["json"]["protect_content"], True)
+            for idx_c, c in enumerate(calls):
+                self.assertIn("/botpay_tok/sendMessage", c["url"])
+                self.assertNotIn("Avg", c["json"]["text"])
+                kb = c["json"]["reply_markup"]["inline_keyboard"]
+                self.assertEqual(kb[0][0]["url"], "https://youtu.be/mon123")
+                if idx_c < 3:
+                    self.assertEqual(len(kb), 1)
+                else:
+                    self.assertEqual(len(kb), 2)
+                    self.assertEqual(kb[1][0]["url"], "https://t.me/example_bot?start=weekly")
+
+            # Option 8-B gate: if YouTube upload fails (yt_url=""), ZERO channel summary posts go out (Operator gets warning!)
+            calls_fail = []
+            def _fake_post_fail(url, data=None, json=None, files=None, timeout=120):
+                calls_fail.append({"url": url, "json": json})
+                return mock.Mock(status_code=200)
+
+            with (
+                mock.patch.object(cre, "render_cinema_mp4_and_thumb", side_effect=_fake_cinema),
+                mock.patch.object(cre, "_tg_send_photo", return_value=True),
+                mock.patch.object(cre, "_tg_send_video", return_value=True),
+                mock.patch.object(cre, "_upload_cinema_report_to_youtube", return_value=""),
+                mock.patch("requests.post", side_effect=_fake_post_fail),
+                mock.patch.dict(
+                    os.environ,
+                    {
+                        "TELEGRAM_BOT_TOKEN": "pay_tok",
+                        "OPERATOR_BOT_TOKEN": "op_tok",
+                        "OPERATOR_CHAT_ID": "111222333",
+                        "COMMERCIAL_CHANNEL_ID": "-100111",
+                        "PAID_CH_SHORT_ID": "-100222",
+                        "PAID_CH_SWING_ID": "-100333",
+                        "FREE_CHANNEL_ID": "-100999888777",
+                        "BOT_USERNAME": "example_bot",
+                    },
+                    clear=False,
+                ),
+            ):
+                res_fail = rwrr.run_weekly_render_and_post(wp)
+
+            self.assertFalse(res_fail["free_text_sent"])
+            self.assertEqual(res_fail["weekly_channels_sent"], {})
+            self.assertEqual(len(calls_fail), 1)
+            self.assertIn("/botop_tok/sendMessage", calls_fail[0]["url"])
+            self.assertIn("YouTube", calls_fail[0]["json"]["text"])
 
     def test_youtube_notifier_routes_to_operator_and_public_repo_sanitized(self):
         import copy_master as cm
@@ -547,8 +606,14 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
         self.assertIn("updateCinemaZones", h_mon)
         self.assertIn("tv-zone-green", h_mon)
         self.assertIn("tv-zone-red", h_mon)
-        self.assertIn("7D PEAK MOVE AVG", h_mon)
-        self.assertIn("+22.8%", h_mon)
+        # User explicitly removed averages from Weekly Top 2 + SL 2 video, TTS, subtitles & X post
+        self.assertNotIn("7D PEAK MOVE AVG", h_mon)
+        self.assertNotIn("AVG SL", h_mon)
+        self.assertNotIn("average", b_mon["segments"][0]["tts_en"].lower())
+        self.assertNotIn("평균", b_mon["segments"][0]["sub_ja"])
+        self.assertNotIn("平均", b_mon["segments"][0]["sub_ja"])
+        self.assertNotIn("Promedio", b_mon["segments"][0]["sub_es"])
+        self.assertNotIn("Média", b_mon["segments"][0]["sub_pt_br"])
         self.assertIn("iconB64", h_mon)
         self.assertIn(fake_b64_uri, h_mon)
         self.assertIn(fake_b64_uri, th_mon)
@@ -621,6 +686,65 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
         self.assertNotEqual(b_z["segments"][0]["sub_es"], b_z["segments"][0]["sub_en"])
         self.assertNotEqual(b_z["segments"][0]["sub_pt_br"], b_z["segments"][0]["sub_en"])
         self.assertNotEqual(b_z["segments"][0]["sub_ja"], b_z["segments"][0]["sub_en"])
+
+    def test_x_4x5_premium_cards_variants_compliance_and_delivery_guards(self):
+        import render_x_card_runner as rx
+
+        det_ts = 1_798_416_000
+        candles = [[(det_ts - (40 - i) * 900) * 1000, 100.0 + i * 0.4, 101.2 + i * 0.4, 99.5 + i * 0.35, 100.5 + i * 0.4, 5000.0 + i * 50] for i in range(52)]
+        levels = [
+            {"label": "R1", "price": 108.0, "pct": 8.0},
+            {"label": "R2", "price": 115.0, "pct": 15.0},
+            {"label": "R3", "price": 122.0, "pct": 22.0},
+            {"label": "R4", "price": 130.0, "pct": 30.0},
+            {"label": "R5", "price": 140.0, "pct": 40.0},
+        ]
+
+        # 1) Binance RESISTANCE_MAP + Bybit EARLY_R2 + Numeric 4USDT EARLY_PEAK (monogram fallback!)
+        samples = [
+            {"symbol": "SOLUSDT", "exchange": "BINANCE", "card_type": "RESISTANCE_MAP", "detected_at": det_ts, "ref_price": 100.0, "sl_price": 94.0, "levels": levels, "candles_15m": candles},
+            {"symbol": "AEROUSDT", "exchange": "BYBIT_EXCLUSIVE", "card_type": "EARLY_R2", "detected_at": det_ts, "ref_price": 100.0, "sl_price": 94.0, "peak_price_7d": 116.5, "peak_pct_7d": 16.5, "highest_level_crossed": 2, "levels": levels, "candles_15m": candles},
+            {"symbol": "4USDT", "exchange": "BINANCE", "card_type": "EARLY_PEAK", "detected_at": det_ts, "closed_at": det_ts + 11 * 3600, "ref_price": 0.04, "sl_price": 0.0376, "peak_price_7d": 0.052, "peak_pct_7d": 30.0, "highest_level_crossed": 4, "levels": [{"label": f"R{i}", "price": 0.04 * (1 + p / 100), "pct": p} for i, p in enumerate((8, 15, 22, 30, 40), 1)], "candles_15m": candles, "candles_1h": candles[:30]},
+        ]
+        with mock.patch.dict(os.environ, {"BCS_OFFLINE_TEST": "1"}, clear=False):
+            items = [rx.normalize_x_card_item(s, fetch_icon=False) for s in samples]
+
+        self.assertEqual(items[0]["exchange"], "BINANCE")
+        self.assertEqual(items[1]["exchange"], "BYBIT")
+        self.assertEqual(items[2]["monogram"], "4")
+        self.assertEqual(items[2]["tf_label"], "1H")
+
+        for it in items:
+            html_out = rx.build_x_card_html(it)
+            vis = re.sub(r"<[^>]+>", " ", re.sub(r"<(script|style)\b[^>]*>.*?</\1>", " ", html_out, flags=re.I | re.S))
+            # ZERO 12H DELAYED, ZERO SL, ZERO TP inside image
+            self.assertNotIn("12H DELAYED", vis.upper())
+            self.assertIsNone(re.search(r"\bSL\b|\bTP\d?\b", vis, flags=re.I))
+            self.assertIn("SCAN:", vis)
+            self.assertIn("BULL SCANNER", vis)
+            self.assertIn("@bcs_scn", vis)
+            self.assertIn("INVALIDATION", vis.upper())
+
+            spec = rx.build_operator_card_delivery_spec(it)
+            self.assertIn("Real-Time Scanner Alert · 12h Delayed Release", spec["post_text"])
+            self.assertIn("YouTube peak recap video", spec["post_text"])
+            self.assertIn("real-time access guide", spec["post_text"])
+            self.assertLessEqual(len(spec["intent_url"].encode("utf-8")), rx.X_INTENT_URL_MAX_BYTES)
+            self.assertLessEqual(len(spec["photo_caption"]), rx.TELEGRAM_PHOTO_CAPTION_SAFE_MAX)
+            self.assertTrue(spec["intent_url"].startswith("https://x.com/intent/tweet?text="))
+            self.assertEqual(spec["reply_markup"]["inline_keyboard"][0][0]["text"], "✍️ X 원문 작성")
+
+        # 3-A alignment check in RESISTANCE_MAP post copy
+        p0 = rx.build_x_card_post_text(items[0])
+        self.assertIn("Bull Engine Live Dashboard", p0)
+        # Numeric monogram badge rendered for 4USDT
+        h2 = rx.build_x_card_html(items[2])
+        self.assertIn("coin-monogram", h2)
+
+        # Workflow isolation check: render_x_cards.yml uses dedicated concurrency group `bcs-x-cards`
+        wf_x = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "render_x_cards.yml").read_text(encoding="utf-8")
+        self.assertIn("group: bcs-x-cards", wf_x)
+        self.assertTrue((Path(__file__).resolve().parent.parent / "assets" / "bull_logo.svg").exists())
 
 
 if __name__ == "__main__":

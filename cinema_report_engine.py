@@ -309,8 +309,8 @@ def _build_i18n_cinema_subs(kind: str, **kw: Any) -> Dict[str, str]:
     sl_p = to_float(kw.get("sl_p"), -6.0)
     mfe = to_float(kw.get("mfe"), 0.0)
     post_hi = to_float(kw.get("post_hi"), 0.0)
-    peak_avg = str(kw.get("peak_avg") or "+0.0%")
-    sl_avg = str(kw.get("sl_avg") or "N/A")
+    top_cnt = int(to_float(kw.get("top_cnt"), 2))
+    sl_cnt = int(to_float(kw.get("sl_cnt"), 2))
     ref_s = str(kw.get("ref_s") or "")
     tag = str(kw.get("tag") or "")
     r_stage = int(to_float(kw.get("r_stage"), 0))
@@ -349,9 +349,9 @@ def _build_i18n_cinema_subs(kind: str, **kw: Any) -> Dict[str, str]:
         }
     if kind == "mon_intro":
         return {
-            "sub_es": f"Resumen Semanal ({date_str}) · Promedio Pico 7D {peak_avg} · Promedio SL {sl_avg}",
-            "sub_pt_br": f"Revisão Semanal ({date_str}) · Média Pico 7D {peak_avg} · Média SL {sl_avg}",
-            "sub_ja": f"月曜週間レビュー ({date_str}) · 7日ピーク平均 {peak_avg} · 平均SL {sl_avg}",
+            "sub_es": f"Resumen Semanal ({date_str}) · TOP {top_cnt} Picos y {sl_cnt} Revisiones SL",
+            "sub_pt_br": f"Revisão Semanal ({date_str}) · TOP {top_cnt} Picos e {sl_cnt} Revisões SL",
+            "sub_ja": f"月曜週間レビュー ({date_str}) · TOP {top_cnt} ピーク＆SL {sl_cnt} 振り返り",
         }
     if kind == "mon_top_before":
         return {
@@ -517,8 +517,6 @@ def build_cinema_script_bundle(mode: str, payload: Dict[str, Any]) -> Tuple[Dict
         sl2 = [_normalize_cinema_item(it, is_missed=True) for it in list(payload.get("sl2") or [])[:2]]
         items = top2 + sl2
         metrics = dict(payload.get("metrics") or {})
-        peak_avg_disp = str(metrics.get("peak_move_avg_7d_display") or "+0.0%")
-        sl_avg_disp = str(metrics.get("avg_sl_display") or "N/A (0 SL Hits)")
         intro_dur = 20.0
         win_dur = 50.0
         sl_dur = 45.0
@@ -531,15 +529,16 @@ def build_cinema_script_bundle(mode: str, payload: Dict[str, Any]) -> Tuple[Dict
         sl_summary_tts = (
             f"and {len(sl2)} invalidation lessons"
             if sl2
-            else "with zero stop-loss invalidations this week"
+            else "with zero invalidations this week"
         )
+        sl_summary_sub = f"{len(sl2)} Invalidation Reviews" if sl2 else "0 Invalidations"
         segments.append({
             "key": "intro",
             "t0": round(intro_s + 0.9, 2),
             "t1": round(intro_s + 19.2, 2),
-            "sub_en": f"Monday Weekly Review ({date_str}) · 7D Peak Avg {peak_avg_disp} · Avg SL {sl_avg_disp}",
-            "tts_en": f"Bullish Coin Scanner Monday Review for {date_str}. Seven-day peak move average came in at {peak_avg_disp}, with average invalidation at {sl_avg_disp}. Let's review our TOP {len(top2)} peak moves {sl_summary_tts}.",
-            **_build_i18n_cinema_subs("mon_intro", date_str=date_str, peak_avg=peak_avg_disp, sl_avg=sl_avg_disp),
+            "sub_en": f"Monday Weekly Review ({date_str}) · TOP {len(top2)} Peak Moves & {sl_summary_sub}",
+            "tts_en": f"Bullish Coin Scanner Monday Review for {date_str}. Let's review our TOP {len(top2)} peak moves {sl_summary_tts}.",
+            **_build_i18n_cinema_subs("mon_intro", date_str=date_str, top_cnt=len(top2), sl_cnt=len(sl2)),
         })
         for idx, it in enumerate(top2):
             t_b = intro_s + cur_t
@@ -786,9 +785,6 @@ def render_cinema_report_html(bundle: Dict[str, Any], items: List[Dict[str, Any]
         if mode == "top3"
         else f"MONDAY REVIEW ({bundle['date_str']}) · TOP 2 & 2 SL LESSONS"
     )
-    metrics_b = dict(bundle.get("metrics") or {})
-    peak_avg_disp = str(metrics_b.get("peak_move_avg_7d_display") or "+0.0%")
-    sl_avg_disp = str(metrics_b.get("avg_sl_display") or "N/A (0 SL Hits)")
     chap_pills = [{"id": "intro", "label": "INTRO", "missed": False}]
     if mode == "top3":
         for idx_c, it_c in enumerate(items[:4], start=1):
@@ -822,8 +818,6 @@ def render_cinema_report_html(bundle: Dict[str, Any], items: List[Dict[str, Any]
         "handle": WATERMARK_HANDLE,
         "brandFull": BRAND_FULL,
         "introTitle": intro_title,
-        "peakAvgDisp": peak_avg_disp,
-        "slAvgDisp": sl_avg_disp,
         "defaultSub": f"{BRAND_NAME} {'TOP 4 Peak Replay' if mode == 'top3' else 'Monday Weekly Review'} · {WATERMARK_HANDLE}",
     }, ensure_ascii=False)
 
@@ -1111,9 +1105,8 @@ function showFullscreen(kind,t){{
   syncChapBar(kind==='intro'?'intro':'outro');
   if(lastFs!==kind){{
     lastFs=kind;
-    const kpiHtml=(CFG.mode==='monday')?`<div class="fs-kpi-row"><div class="fs-kpi-pill"><div><div style="font-size:15px;font-weight:900;color:#67e8f9;letter-spacing:0.6px">7D PEAK MOVE AVG</div><div style="font-size:14px;color:#94a3b8;font-weight:700;margin-top:2px">Previous Mon–Sun Window</div></div><div style="font-size:38px;font-weight:950;color:#00ff9d">${{esc(CFG.peakAvgDisp||'+0.0%')}}</div></div><div class="fs-kpi-pill sl"><div><div style="font-size:15px;font-weight:900;color:#fda4af;letter-spacing:0.6px">AVG SL</div><div style="font-size:14px;color:#94a3b8;font-weight:700;margin-top:2px">Hard Invalidation Discipline</div></div><div style="font-size:34px;font-weight:950;color:#ff4d6d">${{esc(CFG.slAvgDisp||'N/A')}}</div></div></div>`:'';
     const cards=CFG.items.map(it=>`<div class="fs-card" style="display:flex;align-items:center;justify-content:space-between;border-color:${{it.isMissed?'#ff4d6d':'#00e676'}}"><div style="display:flex;align-items:center;gap:14px">${{coinBadge(it,58)}}<div><div style="font-size:28px;font-weight:950">$${{esc(it.baseCoin)}}</div><div style="font-size:17px;color:#94a3b8;font-weight:800">${{esc(it.isMissed?it.autopsyLabel:(it.confTag+' · '+it.holdTime))}}</div></div></div><div style="font-size:34px;font-weight:950;color:${{it.isMissed?'#ff4d6d':'#00ff9d'}}">${{it.isMissed?(it.slPct.toFixed(1)+'%'):('+'+it.peakPct.toFixed(1)+'%')}}</div></div>`).join('');
-    fs.innerHTML=`<div class="fs-hdr"><div style="display:flex;align-items:center;gap:14px;font-size:26px;font-weight:950;color:#e0f2fe"><span>${{esc(CFG.brandFull)}}</span><span class="tf-pill">${{CFG.mode==='top3'?'TOP 4 PEAK':'MONDAY REVIEW'}}</span></div><div style="font-size:20px;font-weight:800;color:#94a3b8">${{esc(CFG.dateStr)}} · ${{esc(CFG.handle)}}</div></div><div class="fs-grid"><div style="display:flex;flex-direction:column;gap:18px"><div style="font-size:44px;font-weight:950;line-height:1.14;color:#fff">${{esc(kind==='intro'?CFG.introTitle:'FOLLOW '+CFG.handle+' FOR NEXT BREAKOUT')}}</div>${{kpiHtml}}<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:16px">${{cards}}</div></div><div class="fs-card" style="height:600px;display:flex;align-items:center;justify-content:center;border-color:#ffd166"><canvas id="fs-bull-cv" width="520" height="520" style="width:100%;height:100%"></canvas></div></div>`;
+    fs.innerHTML=`<div class="fs-hdr"><div style="display:flex;align-items:center;gap:14px;font-size:26px;font-weight:950;color:#e0f2fe"><span>${{esc(CFG.brandFull)}}</span><span class="tf-pill">${{CFG.mode==='top3'?'TOP 4 PEAK':'MONDAY REVIEW'}}</span></div><div style="font-size:20px;font-weight:800;color:#94a3b8">${{esc(CFG.dateStr)}} · ${{esc(CFG.handle)}}</div></div><div class="fs-grid"><div style="display:flex;flex-direction:column;gap:22px"><div style="font-size:44px;font-weight:950;line-height:1.14;color:#fff">${{esc(kind==='intro'?CFG.introTitle:'FOLLOW '+CFG.handle+' FOR NEXT BREAKOUT')}}</div><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:18px">${{cards}}</div></div><div class="fs-card" style="height:600px;display:flex;align-items:center;justify-content:center;border-color:#ffd166"><canvas id="fs-bull-cv" width="520" height="520" style="width:100%;height:100%"></canvas></div></div>`;
   }}
   if(typeof window.renderCyberBull3D==='function'){{ try{{ window.renderCyberBull3D('fs-bull-cv',t,t<4?'bullish':'star',{{phase:0,showRing:true,steamBoost:t<4}}); }}catch(e){{}} }}
 }}
@@ -1229,18 +1222,15 @@ def build_cinema_x_post(mode: str, bundle: Dict[str, Any], items: List[Dict[str,
             "Automated technical scan archive only. Not financial advice (NFA)."
         )
     else:
-        metrics = bundle.get("metrics") or {}
         t2 = [it for it in items if not it["is_missed"]][:2]
         s2 = [it for it in items if it["is_missed"]][:2]
         t_str = ", ".join(f"${it['base_coin']} (+{it['peak_pct']:.1f}%)" for it in t2) or "None logged"
-        s_str = ", ".join(f"${it['base_coin']} ({it['sl_pct']:.1f}%)" for it in s2) or "0 SL Hits"
+        s_str = ", ".join(f"${it['base_coin']} ({it['sl_pct']:.1f}%)" for it in s2) or "0 Invalidations"
         post = (
-            f"📊 Monday Weekly Review ({date_str}) — Top 2 & 2 Regret Stops\n\n"
-            f"• 7D Peak Move Avg: {metrics.get('peak_move_avg_7d_display', '+0.0%')}\n"
-            f"• Avg SL: {metrics.get('avg_sl_display', 'N/A (0 SL Hits)')}\n"
+            f"📊 Monday Weekly Review ({date_str}) — Top 2 & 2 Invalidation Reviews\n\n"
             f"• Top 2 Peak Moves: {t_str}\n"
-            f"• Invalidation Reviews (SL): {s_str}\n\n"
-            f"Full candle replay & 24H post-SL path via {WATERMARK_HANDLE}.\n"
+            f"• 2 Invalidation Reviews: {s_str}\n\n"
+            f"Full candle replay & 24H post-invalidation path via {WATERMARK_HANDLE}.\n"
             "#Crypto #Altcoins\n\n"
             "Automated 7-day technical scanner archive only. Not financial advice (NFA)."
         )
@@ -1458,36 +1448,75 @@ def run_cinema_report(payload_path: str, mode: str) -> Dict[str, Any]:
     yt_url = _upload_cinema_report_to_youtube(m, bundle, uid, out_mp4, thumb_path, bed_wav, out_dir)
 
     free_text_sent = False
+    weekly_channels_sent: Dict[str, bool] = {}
     if m == "monday":
-        try:
-            import requests as _req
+        import requests as _req
 
+        yt_verified = bool(str(yt_url or "").strip().startswith("https://youtu"))
+        if yt_verified and token:
             bot_user = str(os.getenv("BOT_USERNAME") or "").lstrip("@").strip()
-            free_ch_id = str(os.getenv("FREE_CHANNEL_ID") or "").strip()
-            if token and free_ch_id:
-                caption, reply_markup = build_weekly_review_caption(
-                    payload.get("metrics") or {},
-                    payload.get("top2") or [],
-                    payload.get("sl2") or [],
-                    bot_username=bot_user,
-                    date_label=str(payload.get("date_str") or ""),
-                )
-                resp_free = _req.post(
-                    f"https://api.telegram.org/bot{token}/sendMessage",
-                    json={
-                        "chat_id": free_ch_id,
+            targets = [
+                ("commercial", str(os.getenv("COMMERCIAL_CHANNEL_ID") or "").strip(), False, False),
+                ("paid_short", str(os.getenv("PAID_CH_SHORT_ID") or "").strip(), True, False),
+                ("paid_swing", str(os.getenv("PAID_CH_SWING_ID") or "").strip(), True, False),
+                ("free", str(os.getenv("FREE_CHANNEL_ID") or "").strip(), True, True),
+            ]
+            sent_any_idx = 0
+            for ch_key, ch_id, protect_flag, include_cta in targets:
+                if not ch_id:
+                    continue
+                try:
+                    if sent_any_idx > 0:
+                        time.sleep(1.2)
+                    caption, reply_markup = build_weekly_review_caption(
+                        payload.get("metrics") or {},
+                        payload.get("top2") or [],
+                        payload.get("sl2") or [],
+                        bot_username=bot_user,
+                        date_label=str(payload.get("date_str") or ""),
+                        youtube_url=yt_url,
+                        include_cta=include_cta,
+                    )
+                    msg_body: Dict[str, Any] = {
+                        "chat_id": ch_id,
                         "text": caption,
                         "parse_mode": "HTML",
-                        "protect_content": True,
+                        "protect_content": protect_flag,
                         "disable_web_page_preview": True,
                         "disable_notification": False,
-                        "reply_markup": reply_markup,
+                    }
+                    if reply_markup:
+                        msg_body["reply_markup"] = reply_markup
+                    resp_ch = _req.post(
+                        f"https://api.telegram.org/bot{token}/sendMessage",
+                        json=msg_body,
+                        timeout=15,
+                    )
+                    ok_ch = resp_ch.status_code == 200
+                    weekly_channels_sent[ch_key] = ok_ch
+                    if ch_key == "free":
+                        free_text_sent = ok_ch
+                    sent_any_idx += 1
+                except Exception as ch_exc:
+                    weekly_channels_sent[ch_key] = False
+                    print(f"[cinema_report_engine] Monday {ch_key} channel non-fatal error: {ch_exc}")
+        elif not yt_verified and op_dm_enabled and op_token and op_chat_id:
+            try:
+                _req.post(
+                    f"https://api.telegram.org/bot{op_token}/sendMessage",
+                    json={
+                        "chat_id": str(op_chat_id),
+                        "text": (
+                            f"⚠️ <b>[월요 주간 리뷰 YouTube 미확인]</b> ({bundle['date_str']})\n"
+                            "YouTube 자동 업로드가 완료되지 않아 상업·유료(단기/스윙)·무료 4채널 요약 발송을 보류했습니다."
+                        ),
+                        "parse_mode": "HTML",
+                        "disable_web_page_preview": True,
                     },
                     timeout=15,
                 )
-                free_text_sent = resp_free.status_code == 200
-        except Exception as free_exc:
-            print(f"[cinema_report_engine] Monday Free Channel non-fatal error: {free_exc}")
+            except Exception as op_warn_exc:
+                print(f"[cinema_report_engine] Monday YT warning DM error: {op_warn_exc}")
 
     return {
         "ok": True,
@@ -1496,4 +1525,5 @@ def run_cinema_report(payload_path: str, mode: str) -> Dict[str, Any]:
         "operator_video_sent": op_sent,
         "youtube_url": yt_url,
         "free_text_sent": free_text_sent,
+        "weekly_channels_sent": weekly_channels_sent,
     }
