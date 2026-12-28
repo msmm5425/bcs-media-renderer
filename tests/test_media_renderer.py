@@ -788,7 +788,24 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
         self.assertEqual(rx.CARD_SCALE_FACTOR, 2)
         self.assertTrue(callable(rx._send_operator_document))
         self.assertNotIn("<code>", sp_3b["photo_caption"])
+        self.assertIn("2400×3000", sp_3b["photo_caption"])
         self.assertFalse(sp_3b["split"])
+
+        # Single lossless sendDocument delivery per coin (zero redundant sendPhoto!)
+        with tempfile.TemporaryDirectory() as td_doc:
+            pl_doc = Path(td_doc) / "pl.json"
+            pl_doc.write_text(json.dumps({"items": [ms_samples[0]]}), encoding="utf-8")
+            with (
+                mock.patch.dict(os.environ, {"BCS_OFFLINE_TEST": "1", "OPERATOR_BOT_TOKEN": "op:tok", "OPERATOR_CHAT_ID": "999", "OPERATOR_DM_ENABLED": "true"}, clear=False),
+                mock.patch.object(rx, "render_x_card_png", side_effect=lambda _it, p: Path(p).write_bytes(b"\x89PNG\r\n\x1a\n") and p),
+                mock.patch.object(rx, "_send_operator_photo", return_value=True) as m_photo,
+                mock.patch.object(rx, "_send_operator_document", return_value=True) as m_doc,
+            ):
+                r_doc = rx.run_x_cards_from_payload(str(pl_doc))
+            self.assertEqual(r_doc["sent"], 1)
+            self.assertEqual(m_photo.call_count, 0)
+            self.assertEqual(m_doc.call_count, 1)
+            self.assertIn("inline_keyboard", m_doc.call_args.args[5])
 
         # Workflow isolation check & bundled local assets
         wf_x = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "render_x_cards.yml").read_text(encoding="utf-8")

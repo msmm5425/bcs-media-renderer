@@ -984,7 +984,7 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     position: absolute;
     left: 0;
     bottom: 0;
-    height: 30px;
+    height: 34px;
     background: linear-gradient(90deg, #131D31 0%, #131D31 86%, rgba(19,29,49,0) 100%);
     z-index: 15;
   }}
@@ -1048,12 +1048,12 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   .ll-red .left-lvl-title {{ color: #FF8590; font-size: 19.5px; }}
   .ll-red .left-lvl-pct {{ color: #FF8590; }}
 
-  /* Custom Zero-Collision Rounded Right Y-Axis Price Pills + Opaque Behind-Pill Shield */
+  /* Custom Zero-Collision Rounded Right Y-Axis Price Pills + Tight Behind-Pill Shield (never slices adjacent ticks!) */
   .rp-shield {{
     position: absolute;
     transform: translateY(-50%);
-    height: 68px;
-    background: linear-gradient(180deg, rgba(19,29,49,0) 0%, #131D31 8%, #131D31 92%, rgba(19,29,49,0) 100%);
+    height: 44px;
+    background: linear-gradient(180deg, rgba(19,29,49,0) 0%, #131D31 12%, #131D31 88%, rgba(19,29,49,0) 100%);
     z-index: 23;
     pointer-events: none;
   }}
@@ -1740,7 +1740,8 @@ function renderTerminalChart() {{
 
       const timeMask = document.createElement('div');
       timeMask.className = 'left-time-mask';
-      timeMask.style.width = (railRight + 12) + 'px';
+      const timeMaskW = Math.max(0, Math.round((firstCandleX !== null ? firstCandleX : railRight) - 44));
+      timeMask.style.width = timeMaskW + 'px';
       layer.appendChild(timeMask);
 
       // 2) Right-axis volume-zone opaque mask (100% hides irrelevant price ticks beside VOL bars) + subtle VOL divider + VOL tag
@@ -2124,7 +2125,7 @@ def build_operator_card_delivery_spec(item: Dict[str, Any]) -> Dict[str, Any]:
         sub_note = f"실시간 스캐너 감지 알림 · 12시간 지연 공개 (SCAN {html.escape(item['scan_utc'])})"
     meta_header = (
         f"🃏 <b>${html.escape(item['ticker'])} ({html.escape(item['exchange'])})</b> · <b>{html.escape(variant_ko)}</b>{r1_note}\n"
-        f"<i>{sub_note}</i>"
+        f"<i>{sub_note} · 무손실 {CARD_WIDTH * CARD_SCALE_FACTOR}×{CARD_HEIGHT * CARD_SCALE_FACTOR} PNG</i>"
     )
     return {
         "split": False,
@@ -2163,14 +2164,16 @@ def _send_operator_document(
     png_path: str,
     filename: str,
     caption: str,
+    reply_markup: Optional[Dict[str, Any]] = None,
 ) -> bool:
-    """Send 100% uncompressed lossless 2400x3000 original PNG as Telegram Document (zero JPEG compression)."""
+    """Send 100% uncompressed lossless 2400x3000 original PNG as a single Telegram Document with inline X buttons."""
     data: Dict[str, Any] = {
         "chat_id": str(op_chat_id),
         "caption": caption,
         "parse_mode": "HTML",
-        "disable_notification": "true",
     }
+    if reply_markup:
+        data["reply_markup"] = json.dumps(reply_markup, ensure_ascii=False)
     with open(png_path, "rb") as fh:
         resp = requests.post(
             f"https://api.telegram.org/bot{op_token}/sendDocument",
@@ -2235,17 +2238,8 @@ def run_x_cards_from_payload(payload_path: str, *, dry_run_dir: str = "") -> Dic
                 time.sleep(1.2)
             spec = build_operator_card_delivery_spec(item)
             hd_fname = f"{item['symbol']}_{item['variant']}_{CARD_WIDTH * CARD_SCALE_FACTOR}x{CARD_HEIGHT * CARD_SCALE_FACTOR}_HD.png"
-            hd_cap = f"💎 <b>${html.escape(item['ticker'])} 무손실 원본 PNG ({CARD_WIDTH * CARD_SCALE_FACTOR}×{CARD_HEIGHT * CARD_SCALE_FACTOR} · X 업로드용 저장)</b>"
-            if spec["split"]:
-                p_ok = _send_operator_photo(op_token, op_chat_id, png_path, spec["photo_caption"], None)
-                m_ok = _send_operator_message(op_token, op_chat_id, spec["followup_text"], spec["reply_markup"])
-                _send_operator_document(op_token, op_chat_id, png_path, hd_fname, hd_cap)
-                if p_ok and m_ok:
-                    sent += 1
-            else:
-                if _send_operator_photo(op_token, op_chat_id, png_path, spec["photo_caption"], spec["reply_markup"]):
-                    _send_operator_document(op_token, op_chat_id, png_path, hd_fname, hd_cap)
-                    sent += 1
+            if _send_operator_document(op_token, op_chat_id, png_path, hd_fname, spec["photo_caption"], spec["reply_markup"]):
+                sent += 1
 
     return {"ok": True, "rendered": rendered, "sent": sent, "files": files}
 
