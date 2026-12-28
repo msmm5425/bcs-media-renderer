@@ -1061,6 +1061,7 @@ const CFG = {cfg_json};
       minBarSpacing: 2,
     }},
     crosshair: {{ mode: 0 }},
+    localization: {{ locale: 'en-US' }},
     handleScroll: false,
     handleScale: false,
   }});
@@ -1271,6 +1272,17 @@ const CFG = {cfg_json};
       if (typeof chart.takeScreenshot === 'function') {{
         const snap = chart.takeScreenshot();
         if (snap && snap.width > 0 && snap.height > 0) {{
+          try {{
+            const ctx = snap.getContext('2d');
+            if (ctx) {{
+              const d = ctx.getImageData(0, 0, snap.width, snap.height).data;
+              let painted = 0;
+              for (let i = 0; i < d.length; i += 16) {{
+                if (Math.abs(d[i] - 11) + Math.abs(d[i + 1] - 15) + Math.abs(d[i + 2] - 23) > 24) painted++;
+              }}
+              window.__CHART_PAINTED_SAMPLES = painted;
+            }}
+          }} catch (_e) {{}}
           snap.style.width = W + 'px';
           snap.style.height = H + 'px';
           snap.style.display = 'block';
@@ -1316,10 +1328,12 @@ def render_x_card_png(item: Dict[str, Any], out_png: str) -> str:
                 page.wait_for_function("() => window.__CARD_READY === true", timeout=8000)
             except Exception:
                 page.wait_for_timeout(800)
-            page.wait_for_timeout(200)
+            page.wait_for_timeout(150)
             card_err = page.evaluate("() => window.__CARD_ERROR || ''")
+            painted_samples = int(page.evaluate("() => Number(window.__CHART_PAINTED_SAMPLES || 0)"))
             if page_errors or card_err:
-                print(f"[render_x_card_runner] JS warnings ({item['symbol']}): page_errors={page_errors} card_err={card_err}")
+                raise RuntimeError(f"4:5 card JS error ({item['symbol']}): page_errors={page_errors} card_err={card_err}")
+            print(f"[render_x_card_runner] rendered {item['symbol']} ({item['variant']}): chart_painted_samples={painted_samples}")
             page.screenshot(path=out_png, full_page=False)
         finally:
             browser.close()
