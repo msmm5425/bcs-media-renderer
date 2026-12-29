@@ -128,23 +128,23 @@ jobs:
                   prev_c = c
               return rows
 
-          # 1) SOLUSDT (BINANCE 15M RESISTANCE_MAP): Dip -> recovery -> tight consolidation inside SCAN REF box (182.500)
+          # 1) SOLUSDT (BINANCE 15M RESISTANCE_MAP · 120 bars): Rich 30h structure -> tight consolidation inside SCAN REF box (182.500)
           sol_c = mk_wave_candles([
-              (0, 179.5), (10, 181.2), (18, 174.6), (26, 176.8), (34, 173.4),
-              (43, 178.9), (50, 181.8), (56, 181.2), (61, 182.5),
+              (0, 178.2), (14, 180.5), (28, 176.4), (42, 179.8), (56, 175.2),
+              (70, 177.4), (82, 173.8), (94, 179.1), (104, 181.9), (112, 181.1), (119, 182.5),
           ], step=900, end_ts=now, seed=11)
 
-          # 2) AEROUSDT (BYBIT 15M EARLY_R2): Base in SCAN REF (1.24) -> pullback -> breakout -> R1 -> R2 HIT (1.426)
+          # 2) AEROUSDT (BYBIT 15M EARLY_R2 · 120 bars): Pre-scan base -> SCAN REF (1.24) -> pullback -> breakout -> R1 -> R2 HIT (1.426)
           aero_c = mk_wave_candles([
-              (0, 1.212), (7, 1.226), (13, 1.186), (18, 1.214), (22, 1.240),
-              (29, 1.318), (36, 1.298), (44, 1.305), (52, 1.348), (58, 1.388), (62, 1.428),
+              (0, 1.204), (12, 1.224), (24, 1.192), (34, 1.216), (44, 1.240),
+              (56, 1.298), (68, 1.284), (80, 1.318), (92, 1.352), (106, 1.392), (119, 1.428),
           ], step=900, end_ts=now, seed=23)
 
-          # 3) 4USDT (BINANCE 1H EARLY_PEAK): Base in SCAN REF (0.0425) -> impulsive multi-wave rally to PEAK (0.0561)
+          # 3) 4USDT (BINANCE 1H EARLY_PEAK · 100 bars): Pre-scan range -> SCAN REF (0.0425) -> impulsive multi-wave rally to PEAK (0.0561)
           num_c = mk_wave_candles([
-              (0, 0.0418), (5, 0.0410), (10, 0.0425),
-              (17, 0.0472), (21, 0.0456), (27, 0.0504), (32, 0.0488),
-              (38, 0.0528), (43, 0.0562), (46, 0.0548), (48, 0.0556),
+              (0, 0.0414), (10, 0.0422), (18, 0.0408), (26, 0.0425),
+              (38, 0.0468), (48, 0.0454), (60, 0.0506), (70, 0.0489),
+              (80, 0.0532), (89, 0.0562), (94, 0.0546), (99, 0.0555),
           ], step=3600, end_ts=now, seed=37)
 
           sample = {
@@ -171,7 +171,7 @@ jobs:
                       "symbol": "AEROUSDT",
                       "exchange": "BYBIT_EXCLUSIVE",
                       "card_type": "EARLY_R2",
-                      "detected_at": now - 40 * 900,
+                      "detected_at": now - 75 * 900,
                       "ref_price": 1.24,
                       "sl_price": 1.1656,
                       "peak_price_7d": 1.432,
@@ -191,7 +191,7 @@ jobs:
                       "symbol": "4USDT",
                       "exchange": "BINANCE",
                       "card_type": "EARLY_PEAK",
-                      "detected_at": now - 38 * 3600,
+                      "detected_at": now - 73 * 3600,
                       "closed_at": now - 1800,
                       "ref_price": 0.0425,
                       "sl_price": 0.03995,
