@@ -517,27 +517,27 @@ def build_stage1_copy_segments(payload: Dict[str, Any]) -> Tuple[List[Dict[str, 
     r_copy = [
         (
             f"R1 Resistance · +{r1['pct']:.1f}% ({r1['price_str']}) · {r1['rr']:.1f}R Near-Term Swing Ceiling",
-            f"R1 resistance at plus {r1['pct']:.1f} percent, {r1['price_str']}. First {r1['rr']:.1f} R near-term swing ceiling on the 15-minute and 1-hour structure.",
+            f"R1 resistance at plus {r1['pct']:.1f} percent, {r1['price_str']}. First {r1['rr']:.1f} R intraday swing ceiling.",
             f"15M · {r1['rr']:.1f}R Near-Term Swing Ceiling",
         ),
         (
             f"R2 Resistance · +{r2['pct']:.1f}% ({r2['price_str']}) · {r2['rr']:.1f}R Mid-Range Supply Pivot",
-            f"R2 resistance at plus {r2['pct']:.1f} percent, {r2['price_str']}. Key {r2['rr']:.1f} R mid-range supply zone and trend breakout pivot.",
+            f"R2 at plus {r2['pct']:.1f} percent, {r2['price_str']}. Key {r2['rr']:.1f} R mid-range supply and breakout pivot.",
             f"15M · {r2['rr']:.1f}R Key Supply & Breakout Pivot",
         ),
         (
             f"R3 Resistance · +{r3['pct']:.1f}% ({r3['price_str']}) · {r3['rr']:.1f}R 4H Upper Swing Resistance",
-            f"R3 resistance at plus {r3['pct']:.1f} percent, {r3['price_str']}. Mapped at the {r3['rr']:.1f} R 4-hour upper swing resistance zone.",
+            f"R3 at plus {r3['pct']:.1f} percent, {r3['price_str']}. The {r3['rr']:.1f} R 4-hour upper swing resistance.",
             f"15M · {r3['rr']:.1f}R 4H Upper Swing Zone",
         ),
         (
             f"4H Macro Switch · R4 +{r4['pct']:.1f}% ({r4['price_str']}) · {r4['rr']:.1f}R Daily Supply Ceiling",
-            f"Switching to the 4-hour macro chart. R4 resistance at plus {r4['pct']:.1f} percent, {r4['price_str']}, aligning with the {r4['rr']:.1f} R daily supply ceiling.",
+            f"Switching to 4-hour macro. R4 at plus {r4['pct']:.1f} percent, {r4['price_str']}, the {r4['rr']:.1f} R daily supply ceiling.",
             f"4H MACRO · {r4['rr']:.1f}R Daily Supply Ceiling",
         ),
         (
             f"1D Macro Switch · R5 +{r5['pct']:.1f}% ({r5['price_str']}) · {r5['rr']:.1f}R Weekly Structural Band",
-            f"Expanding to the daily macro view. R5 extended resistance at plus {r5['pct']:.1f} percent, {r5['price_str']}, marking the {r5['rr']:.1f} R weekly structural band.",
+            f"Expanding to daily macro. R5 at plus {r5['pct']:.1f} percent, {r5['price_str']}, the {r5['rr']:.1f} R weekly structural band.",
             f"1D MACRO · {r5['rr']:.1f}R Weekly Structural Band",
         ),
     ]
@@ -546,17 +546,17 @@ def build_stage1_copy_segments(payload: Dict[str, Any]) -> Tuple[List[Dict[str, 
         {
             "key": "hook",
             "sub_en": f"BULL SCANNER · ${base} ({hz_en}) · Scanning 15m Chart",
-            "tts_en": f"Bullish Coin Scanner active! Scanning {base} on the live 15-minute chart right now.",
+            "tts_en": f"Bullish Coin Scanner active! Scanning {base} live on the 15-minute chart.",
         },
         {
             "key": "profile",
             "sub_en": f"Sector: {sector} · MC: {mc_str} · 24H Vol: {vol_str}",
-            "tts_en": f"{base} trades in the {sector} sector with a {mc_spoken} market cap and {vol_spoken} 24-hour volume.",
+            "tts_en": f"{base}, {sector} sector, {mc_spoken} market cap and {vol_spoken} daily volume.",
         },
         {
             "key": "zone",
             "sub_en": f"Scan Locked {entry_str} · Invalidation Floor {inv_str} (-{risk_pct:.1f}%)",
-            "tts_en": f"Scan locked at {entry_str}! Strategy Invalidation floor is fixed at {inv_str}. Now mapping resistance levels step by step.",
+            "tts_en": f"Scan locked at {entry_str}. Strategy Invalidation floor fixed at {inv_str}. Mapping resistance now.",
         },
     ]
 
@@ -574,17 +574,17 @@ def build_stage1_copy_segments(payload: Dict[str, Any]) -> Tuple[List[Dict[str, 
         {
             "key": "summary",
             "sub_en": f"R1–R5 Resistance Map · {entry_str} → {r5['price_str']} (+{r5['pct']:.1f}%)",
-            "tts_en": f"That completes the R1 to R5 scanner map for {base}, spanning up to plus {r5['pct']:.1f} percent from the scan reference.",
+            "tts_en": f"Full R1 to R5 map for {base}, reaching plus {r5['pct']:.1f} percent from scan reference.",
         },
         {
             "key": "teaser",
             "sub_en": "Exact scanner criteria revealed in our upcoming peak recap video! Subscribe & hit the bell!",
-            "tts_en": f"The exact scanner criteria that spotted {base} will be revealed in our upcoming peak recap video! Subscribe and turn on notifications.",
+            "tts_en": f"Exact scanner criteria for {base} drop in our upcoming peak recap. Subscribe and hit the bell!",
         },
         {
             "key": "exit",
             "sub_en": "Free Telegram: @bcs_scn_247 · Tap Profile Bio Link (NFA)",
-            "tts_en": "Full delayed feed in our free Telegram via the bio link. Bullish Coin Scanner.",
+            "tts_en": "Free delayed feed in our Telegram bio link. Bullish Coin Scanner.",
         },
     ])
 
@@ -647,19 +647,19 @@ def plan_stage1_timeline(
             cursor = t1
         elif key.startswith("tp"):
             tier = int(seg["tier"])
-            gap = 0.34 if tier in (4, 5) else 0.22
+            gap = 0.28 if tier in (4, 5) else 0.16
             draw_start = round(cursor + gap, 2)
             arrived_at = round(draw_start + SHORTS_ARROW_DRAW_SEC, 2)
-            # Start narration just as arrow arrives so motion feels punchy and synced!
-            t0 = round(arrived_at + 0.06, 2)
-            t1 = round(t0 + dur, 2)
+            # Launch narration mid-climb so the rocket chime lands cleanly right on the level!
+            t0 = round(draw_start + SHORTS_ARROW_DRAW_SEC * 0.45, 2)
+            t1 = round(max(arrived_at + 0.40, t0 + dur), 2)
             tp_timings[tier] = {
                 "drawStart": draw_start,
                 "arrivedAt": arrived_at,
                 "voiceEnd": t1,
             }
             if tier in (4, 5):
-                sfx_schedule.append({"key": "whoosh", "at": round(draw_start - 0.12, 2), "vol": 0.32})
+                sfx_schedule.append({"key": "whoosh", "at": round(draw_start - 0.10, 2), "vol": 0.32})
             sfx_key = "tp1" if tier == 1 else ("tp2" if tier in (2, 4) else "tp3")
             sfx_schedule.append({"key": sfx_key, "at": round(arrived_at - 0.04, 2), "vol": 0.44})
             cursor = t1
