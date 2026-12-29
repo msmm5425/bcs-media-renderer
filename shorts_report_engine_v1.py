@@ -117,6 +117,31 @@ def _clean_text(raw: Any, fallback: str = "") -> str:
     return s or fallback
 
 
+def _tts_spoken(raw: str) -> str:
+    """Make technical abbreviations crystal-clear for English Edge-TTS + YouTube Auto-Dubbing."""
+    s = str(raw or "")
+    s = re.sub(r"\b4H\b", "four-hour", s, flags=re.IGNORECASE)
+    s = re.sub(r"\b1H\b", "one-hour", s, flags=re.IGNORECASE)
+    s = re.sub(r"\b15M\b", "fifteen-minute", s, flags=re.IGNORECASE)
+    s = re.sub(r"\b1D\b", "daily", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bPrice-OI\b", "price and open interest", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bOI\b", "open interest", s)
+    s = re.sub(r"\bHTF\b", "higher timeframe", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return s
+
+
+def _join_spoken_list(names: List[str]) -> str:
+    cleaned = [str(n).strip() for n in names if str(n).strip()]
+    if not cleaned:
+        return ""
+    if len(cleaned) == 1:
+        return cleaned[0]
+    if len(cleaned) == 2:
+        return f"{cleaned[0]} and {cleaned[1]}"
+    return ", ".join(cleaned[:-1]) + f", and {cleaned[-1]}"
+
+
 def _estimate_1_24x_sec(text: str) -> float:
     words = len(re.findall(r"\S+", str(text or "")))
     return max(2.2, round(words / 3.55 + 0.28, 2))
@@ -412,13 +437,13 @@ def build_report_shorts_plan(
 
     raw_segs: List[Dict[str, Any]] = []
     if m == "top4":
-        syms_list = ", ".join(it["base"] for it in items)
+        syms_list = _join_spoken_list([it["base"] for it in items])
         raw_segs.append({
             "key": "intro",
             "scene": "intro",
             "itemIdx": -1,
             "sub_en": f"TOP 4 PEAK REPLAY ({date_str}) · " + " · ".join(f"${it['base']} +{it['peakPct']:.1f}%" for it in items),
-            "tts_en": f"Bullish Coin Scanner TOP 4 Peak Replay: {syms_list}! Watch four closed setups play out candle by candle from scan lock to peak.",
+            "tts_en": f"Bullish Coin Scanner TOP 4 Peak Replay: {syms_list}. Watch four closed setups play out candle by candle from scan lock to peak.",
         })
         for idx, it in enumerate(items):
             rank = idx + 1
@@ -426,7 +451,7 @@ def build_report_shorts_plan(
             peak = it["peakPct"]
             hold = it["holdTime"]
             hi_lv = it["highestLv"]
-            crit_spoken = ", ".join(it["reasons"][:2])
+            crit_spoken = _tts_spoken(", ".join(it["reasons"][:2]))
             r_phrase = (
                 f"clearing level R1 through level R{hi_lv} up to plus {peak:.1f} percent peak"
                 if hi_lv >= 2
@@ -481,7 +506,7 @@ def build_report_shorts_plan(
             if not it["isInvalidation"]:
                 rank = idx + 1
                 base, peak, hold, hi_lv = it["base"], it["peakPct"], it["holdTime"], it["highestLv"]
-                crit_spoken = ", ".join(it["reasons"][:2])
+                crit_spoken = _tts_spoken(", ".join(it["reasons"][:2]))
                 r_phrase = f"clearing level R1 through level R{hi_lv}" if hi_lv >= 2 else "breaking above resistance"
                 raw_segs.extend([
                     {
@@ -522,7 +547,7 @@ def build_report_shorts_plan(
                         "itemIdx": idx,
                         "rank": sl_rank,
                         "sub_en": f"Invalidation #{sl_rank} ${base} · +{mfe:.1f}% → -{risk:.1f}% Floor → 24H Post +{post_hi:.1f}%",
-                        "tts_en": f"Invalidation review {sl_rank}, {base}. Touched plus {mfe:.1f} percent before hitting minus {risk:.1f} percent invalidation, followed by a plus {post_hi:.1f} percent 24-hour rebound.",
+                        "tts_en": f"Invalidation case number {sl_rank}, {base}. Touched plus {mfe:.1f} percent before hitting minus {risk:.1f} percent invalidation, followed by a plus {post_hi:.1f} percent 24-hour rebound.",
                     },
                     {
                         "key": f"s{sl_rank}_autopsy",
@@ -1068,14 +1093,14 @@ def build_report_shorts_html(plan: Dict[str, Any], items: List[Dict[str, Any]]) 
         <div class="rc-chips" id="rc-chips"></div>
         <div class="rc-lesson" id="rc-lesson"></div>
       </div>
-      <div class="board-overlay" id="board-overlay">
-        <div class="board-hdr">
-          <div class="board-kicker">BULL SCANNER · OFFICIAL ARCHIVE</div>
-          <div class="board-title">{html.escape(board_title)}</div>
-          <div class="board-sub">{board_sub}</div>
-        </div>
-        <div class="board-list">{''.join(board_cards_html)}</div>
+    </div>
+    <div class="board-overlay" id="board-overlay">
+      <div class="board-hdr">
+        <div class="board-kicker">BULL SCANNER · OFFICIAL ARCHIVE</div>
+        <div class="board-title">{html.escape(board_title)}</div>
+        <div class="board-sub">{board_sub}</div>
       </div>
+      <div class="board-list">{''.join(board_cards_html)}</div>
     </div>
   </div>
 
@@ -1124,6 +1149,10 @@ const W = chartEl.clientWidth || 1004;
 const H = chartEl.clientHeight || 860;
 rocketSvg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
 
+let curDecimals = (C.items && C.items.length > 0 && typeof C.items[0].decimals === 'number') ? C.items[0].decimals : 3;
+const initMinMove = Number((1 / Math.pow(10, curDecimals)).toFixed(curDecimals));
+const pf0 = {{ type: 'custom', minMove: initMinMove, formatter: (p) => fmtP(p, curDecimals) }};
+
 const chart = LightweightCharts.createChart(chartEl, {{
   width: W, height: H,
   layout: {{ background: {{ color: '#131D31' }}, textColor: 'rgba(0,0,0,0)', fontFamily: "'JetBrains Mono', monospace", fontSize: 16, attributionLogo: false }},
@@ -1131,20 +1160,36 @@ const chart = LightweightCharts.createChart(chartEl, {{
   rightPriceScale: {{ borderColor: 'rgba(148,163,184,0.26)', borderVisible: true, autoScale: true, entireTextOnly: true, ticksVisible: false, minimumWidth: 154, scaleMargins: {{ top: 0.095, bottom: 0.175 }} }},
   timeScale: {{ borderColor: 'rgba(148,163,184,0.26)', borderVisible: true, ticksVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 1, barSpacing: 6.2, minBarSpacing: 2 }},
   crosshair: {{ mode: 0 }},
+  localization: {{ locale: 'en-US', priceFormatter: (p) => fmtP(p, curDecimals) }},
   handleScroll: false, handleScale: false,
 }});
 
-const boundS = chart.addLineSeries({{ color: 'rgba(0,0,0,0)', lineWidth: 1, priceLineVisible: false, lastValueVisible: false }});
+const boundS = chart.addLineSeries({{ color: 'rgba(0,0,0,0)', lineWidth: 1, priceLineVisible: false, lastValueVisible: false, priceFormat: pf0 }});
 const vS = chart.addHistogramSeries({{ priceFormat: {{ type: 'volume' }}, priceScaleId: 'vol', lastValueVisible: false, priceLineVisible: false }});
 chart.priceScale('vol').applyOptions({{ scaleMargins: {{ top: 0.86, bottom: 0.01 }}, borderVisible: false }});
 const cS = chart.addCandlestickSeries({{
   upColor: '#22E59B', downColor: '#FF5B69', borderUpColor: '#5AF7BC', borderDownColor: '#FF8590',
-  wickUpColor: '#5AF7BC', wickDownColor: '#FF8590', lastValueVisible: false, priceLineVisible: false,
+  wickUpColor: '#5AF7BC', wickDownColor: '#FF8590', priceFormat: pf0, lastValueVisible: false, priceLineVisible: false,
 }});
-const e20S = chart.addLineSeries({{ color: 'rgba(251,191,36,0.96)', lineWidth: 2.3, priceLineVisible: false, lastValueVisible: false }});
-const e9S = chart.addLineSeries({{ color: 'rgba(56,189,248,0.92)', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false }});
+const e20S = chart.addLineSeries({{ color: 'rgba(251,191,36,0.96)', lineWidth: 2.3, priceLineVisible: false, lastValueVisible: false, priceFormat: pf0 }});
+const e9S = chart.addLineSeries({{ color: 'rgba(56,189,248,0.92)', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, priceFormat: pf0 }});
+
+// Pre-seed series with item[0] immediately at boot (exact parity with Stage 1 & Cinema engine!)
+if (C.items && C.items.length > 0 && C.items[0].candles && C.items[0].candles.length > 0) {{
+  const it0 = C.items[0];
+  cS.setData(it0.wsHead.concat(it0.candles, it0.wsTail));
+  vS.setData(it0.vol);
+  e9S.setData(it0.ema9);
+  e20S.setData(it0.ema20);
+  boundS.setData([
+    {{ time: it0.wsHead[0].time, value: it0.preYLo }},
+    {{ time: it0.wsTail[it0.wsTail.length - 1].time, value: it0.preYHi }},
+  ]);
+  chart.timeScale().fitContent();
+}}
 
 let activeItemIdx = -1;
+let wasBoard = true;
 let lastBarKey = '';
 let lastBoundKey = '';
 const priceLines = {{}};
@@ -1281,12 +1326,18 @@ function renderItemOverlays(it, showBars, clearedLv, hitInv, showPostRebound, cu
 
   const pillW = Math.max(134, psW - 12);
   const pillLeft = plotRight + 6;
+  const rcEl = document.getElementById('reveal-card');
+  const rcBottom = (hideFloatingCallout && rcEl && rcEl.style.display !== 'none')
+    ? ((rcEl.offsetTop || 58) + (rcEl.offsetHeight || 180) + 18)
+    : 0;
   placed.forEach(x => {{
-    const ll = document.createElement('div');
-    ll.className = 'left-lvl ' + x.lCls;
-    ll.style.width = (railRight - 6) + 'px'; ll.style.top = x.y.toFixed(1) + 'px';
-    ll.innerHTML = '<div class="left-lvl-title">' + x.title + '</div>' + (x.pct ? '<div class="left-lvl-pct">' + x.pct + '</div>' : '');
-    layer.appendChild(ll);
+    if (!rcBottom || x.y >= rcBottom) {{
+      const ll = document.createElement('div');
+      ll.className = 'left-lvl ' + x.lCls;
+      ll.style.width = (railRight - 6) + 'px'; ll.style.top = x.y.toFixed(1) + 'px';
+      ll.innerHTML = '<div class="left-lvl-title">' + x.title + '</div>' + (x.pct ? '<div class="left-lvl-pct">' + x.pct + '</div>' : '');
+      layer.appendChild(ll);
+    }}
 
     const rp = document.createElement('div');
     rp.className = 'rp-pill ' + x.rCls;
@@ -1356,6 +1407,8 @@ window.__renderFrame = function(fi) {{
     }}
 
     if (isBoard) {{
+      wasBoard = true;
+      activeItemIdx = -1;
       document.getElementById('frame-ring').className = 'frame-ring';
       document.getElementById('canvas').className = 'canvas';
       document.getElementById('shorts-tag').className = 'shorts-tag';
@@ -1366,6 +1419,12 @@ window.__renderFrame = function(fi) {{
       document.getElementById('ticker-sub').textContent = C.dateStr + ' · BINANCE & BYBIT EXCL';
       document.getElementById('status-pill').className = 'status-pill';
       document.getElementById('status-pill').textContent = (scene === 'exit') ? 'FREE TELEGRAM' : (C.mode === 'top4' ? 'PEAK REPLAY' : 'SCORECARD');
+      document.getElementById('tb-sym').textContent = 'BCS BULL SCANNER';
+      document.getElementById('tb-scan').textContent = C.dateStr + ' · UTC';
+      ['o', 'h', 'l', 'c'].forEach(k => {{
+        const el = document.getElementById('oh-' + k);
+        if (el) {{ el.textContent = '-'; el.className = ''; }}
+      }});
       document.getElementById('reveal-card').style.display = 'none';
       document.getElementById('rocket-grp').setAttribute('opacity', '0');
       document.getElementById('rocket-links').innerHTML = '';
@@ -1389,7 +1448,7 @@ window.__renderFrame = function(fi) {{
         const ch = document.getElementById('rchip-' + k);
         if (ch) {{
           ch.className = 'rchip rchip-locked';
-          document.getElementById('rchip-v-' + k).textContent = 'R' + k;
+          document.getElementById('rchip-v-' + k).textContent = '•';
           document.getElementById('rchip-p-' + k).textContent = 'MAP';
         }}
       }}
@@ -1401,18 +1460,23 @@ window.__renderFrame = function(fi) {{
     const idx = Math.max(0, Math.min(C.items.length - 1, curSeg.itemIdx));
     const it = C.items[idx];
     const isInv = !!it.isInvalidation;
-    const itemChanged = (idx !== activeItemIdx);
+    const itemChanged = (idx !== activeItemIdx) || wasBoard;
+    wasBoard = false;
     if (itemChanged) {{
       activeItemIdx = idx;
+      curDecimals = it.decimals;
       clearLines();
       lastBarKey = '';
       lastBoundKey = '';
       const minMove = Number((1 / Math.pow(10, it.decimals)).toFixed(it.decimals));
-      const pf = {{ type: 'custom', minMove: minMove, formatter: (p) => fmtP(p, it.decimals) }};
+      const pf = {{ type: 'custom', minMove: minMove, formatter: (p) => fmtP(p, curDecimals) }};
       cS.applyOptions({{ priceFormat: pf }});
       e9S.applyOptions({{ priceFormat: pf }});
       e20S.applyOptions({{ priceFormat: pf }});
       boundS.applyOptions({{ priceFormat: pf }});
+      const cw = chartEl.clientWidth || W;
+      const ch = chartEl.clientHeight || H;
+      if (cw > 100 && ch > 100) chart.resize(cw, ch);
     }}
 
     // Theme switch (Gold for Winners, Rose-Red for Invalidation Reviews)
@@ -1575,10 +1639,15 @@ window.__renderFrame = function(fi) {{
     }}
 
     const hideFloatingCallout = (scene === 'reveal' || scene === 'sl_autopsy');
-    requestAnimationFrame(() => {{
+    const finishFrame = () => {{
       renderItemOverlays(it, showBars, clearedLv, hitInv, showPostRebound, curPeakPrice, curPeakPct, hideFloatingCallout);
       resolve(true);
-    }});
+    }};
+    if (itemChanged) {{
+      requestAnimationFrame(() => requestAnimationFrame(finishFrame));
+    }} else {{
+      requestAnimationFrame(finishFrame);
+    }}
   }});
 }};
 
@@ -1758,9 +1827,55 @@ def render_report_shorts_2k(
                     viewport={"width": SHORTS_W, "height": SHORTS_H},
                     device_scale_factor=SHORTS_SCALE_FACTOR,
                 )
+                page_errors: List[str] = []
+                console_errors: List[str] = []
+                page.on("pageerror", lambda err: page_errors.append(str(err)))
+                page.on(
+                    "console",
+                    lambda msg: console_errors.append(str(msg.text))
+                    if getattr(msg, "type", "") == "error"
+                    else None,
+                )
                 page.goto(Path(html_path).resolve().as_uri(), wait_until="load", timeout=30000)
                 page.wait_for_function("window.__SHORTS_REPORT_READY === true", timeout=15000)
                 page.wait_for_timeout(120)
+
+                # Fail-fast canvas health check on first live replay frame (catches blank charts in <3s!)
+                probe_seg = next((s for s in segs if s.get("scene") in ("replay", "sl_replay")), None)
+                if probe_seg is not None:
+                    probe_t = float(probe_seg["t0"]) + (float(probe_seg["t1"]) - float(probe_seg["t0"])) * 0.55
+                    probe_fi = max(0, min(total_frames - 1, int(round(probe_t * REPORT_SHORTS_IN_FPS))))
+                    page.evaluate(f"window.__renderFrame({probe_fi})")
+                    page.wait_for_timeout(80)
+                    chart_diag = page.evaluate("""() => {
+                        const cvs = Array.from(document.querySelectorAll('#chart-el canvas'));
+                        const info = cvs.map(cv => {
+                            let nonBg = 0;
+                            try {
+                                const ctx = cv.getContext('2d');
+                                if (ctx && cv.width > 0 && cv.height > 0) {
+                                    const d = ctx.getImageData(0, 0, cv.width, cv.height).data;
+                                    for (let p = 0; p < d.length; p += 16) {
+                                        if (d[p + 3] > 20 && (Math.abs(d[p] - 19) > 12 || Math.abs(d[p + 1] - 29) > 12 || Math.abs(d[p + 2] - 49) > 12)) {
+                                            nonBg++;
+                                        }
+                                    }
+                                }
+                            } catch (e) {}
+                            return { w: cv.width, h: cv.height, nonBg };
+                        });
+                        const mainNonBg = info.filter(x => x.w >= 400 && x.h >= 300).reduce((a, b) => a + b.nonBg, 0);
+                        return { canvasCount: info.length, mainNonBg, info };
+                    }""")
+                    if int(chart_diag.get("mainNonBg") or 0) < 120:
+                        raise RuntimeError(
+                            f"Blank LightweightCharts canvas detected at probe frame {probe_fi}: "
+                            f"diag={chart_diag} page_errors={page_errors[:5]} console_errors={console_errors[:5]}"
+                        )
+                    # Reset cleanly back to frame 0 before recording
+                    page.evaluate("window.__renderFrame(0)")
+                    page.wait_for_timeout(40)
+
                 for fi in range(total_frames):
                     page.evaluate(f"window.__renderFrame({fi})")
                     frame_p = os.path.join(tmpdir, f"f_{fi:04d}.jpg")

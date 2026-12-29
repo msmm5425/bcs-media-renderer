@@ -55,6 +55,26 @@ def test_stage3_weekly_zero_averages_24h_rebound_and_under_180s():
     assert "INVALIDATION AUTOPSY" in html_doc
 
 
+def test_stage2_3_asr_sanitizer_and_no_r_chip_duplication():
+    p2 = sp2.build_sample_top4_payload()
+    plan2, items2 = sre.build_report_shorts_plan("top4", p2)
+    intro_tts = plan2["segments"][0]["tts_en"]
+    assert "and PENDLE" in intro_tts
+    all_tts2 = " ".join(s["tts_en"] for s in plan2["segments"])
+    assert "four-hour structure reclaim" in all_tts2.lower()
+    assert "open interest flow" in all_tts2.lower()
+
+    p3 = sw3.build_sample_weekly_payload()
+    plan3, _ = sre.build_report_shorts_plan("weekly", p3)
+    all_tts3 = " ".join(s["tts_en"] for s in plan3["segments"])
+    assert "invalidation case number 2" in all_tts3.lower()
+
+    html2 = sre.build_report_shorts_html(plan2, items2)
+    assert "priceFormatter:" in html2
+    assert "textContent = '•'" in html2
+    assert "textContent = 'R' + k" not in html2
+
+
 def test_stage2_3_compliance_guard_blocks_averages_and_forbidden_terms():
     bad_samples = (
         "Avg Peak +32%",
