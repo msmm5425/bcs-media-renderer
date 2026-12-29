@@ -104,3 +104,8 @@ def test_stage1_html_builds_cleanly_with_all_timeframes_and_badges():
     assert "#2AABEE" in html_doc
     assert "#B45309" in html_doc  # Metallic Gold rocket shaft (replaces emerald)
     assert "const shaftW = 8;" in html_doc
+    assert "r1Ceil" in html_doc
+    assert (sc.SHORTS_OUT_W, sc.SHORTS_OUT_H) == (1440, 2560)
+    assert abs(sc.SHORTS_SCALE_FACTOR - (4.0 / 3.0)) < 1e-6
+    summary_seg = next(s for s in segments if s["key"] == "summary")
+    assert "level R1 to level R5" in summary_seg["tts_en"]

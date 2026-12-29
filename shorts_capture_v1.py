@@ -53,9 +53,12 @@ from voice_bull_v2 import (
 # =============================================================================
 SHORTS_W = 1080
 SHORTS_H = 1920
+SHORTS_OUT_W = 1440  # True 2K QHD 9:16 -> triggers YouTube VP9/AV1 high-clarity codec!
+SHORTS_OUT_H = 2560
+SHORTS_SCALE_FACTOR = SHORTS_OUT_W / SHORTS_W  # Exact 4/3 (~1.3333x native HiDPI)
 SHORTS_IN_FPS = 10
 SHORTS_OUT_FPS = 30
-SHORTS_VOICE_RATE = "+24%"  # Crisp ~1.24x broadcast cadence (~58-64s total) optimized for YouTube Auto-Dubbing ASR
+SHORTS_VOICE_RATE = "+24%"  # Crisp ~1.24x broadcast cadence optimized for YouTube Auto-Dubbing ASR
 SHORTS_ARROW_DRAW_SEC = 0.62
 SHORTS_BGM_VOL = 0.08  # Keep BGM ultra-clean so YouTube Auto-Dubbing ASR stays 100% accurate
 SHORTS_MAX_DURATION_SEC = 180.0
@@ -596,7 +599,7 @@ def build_stage1_copy_segments(payload: Dict[str, Any]) -> Tuple[List[Dict[str, 
         {
             "key": "summary",
             "sub_en": f"R1–R5 Resistance Map · {entry_str} → {r5['price_str']} (+{r5['pct']:.1f}%)",
-            "tts_en": f"Complete resistance map from R1 through R5 for {base}, reaching plus {r5['pct']:.1f} percent from scan reference.",
+            "tts_en": f"Complete resistance map from level R1 to level R5 for {base}, reaching plus {r5['pct']:.1f} percent from scan reference.",
         },
         {
             "key": "teaser",
@@ -1718,18 +1721,41 @@ function renderOverlays(t, isDetected, drawMax, arrMax, showBars) {{
   const lastCandleX = ts.timeToCoordinate(F.candles[lastIdx].time) || (plotRight * 0.78);
 
   if (isDetected) {{
-    // SCAN REF golden box around final detection candles
+    // Compact golden SCAN REF box tightly anchored around detection price (never swallows R1/R2)
     const b1 = F.candles.length - 1;
-    const b0 = Math.max(0, b1 - (activeKey === '15m' ? 11 : 6));
-    const bx1 = Math.max(railRight + 6, (ts.timeToCoordinate(F.candles[b0].time) || (lastCandleX - 90)) - 8);
-    const bx2 = Math.min(plotRight - 14, (ts.timeToCoordinate(F.candles[b1].time) || lastCandleX) + 10);
+    const b0 = Math.max(0, b1 - (activeKey === '15m' ? 7 : 4));
+    let bx2 = Math.min(plotRight - 14, (ts.timeToCoordinate(F.candles[b1].time) || lastCandleX) + 10);
+    let bx1 = (ts.timeToCoordinate(F.candles[b0].time) || (lastCandleX - 80)) - 8;
+    const maxBoxW = activeKey === '15m' ? 136 : 112;
+    if (bx2 - bx1 > maxBoxW) bx1 = bx2 - maxBoxW;
+    if (bx2 - bx1 < 68) bx1 = bx2 - 68;
+    bx1 = Math.max(railRight + 6, bx1);
+
     let cHi = -Infinity, cLo = Infinity;
     for (let j = b0; j <= b1; j++) {{
       if (F.candles[j].high > cHi) cHi = F.candles[j].high;
       if (F.candles[j].low < cLo) cLo = F.candles[j].low;
     }}
-    const by1 = Math.max(54, (cS.priceToCoordinate(Math.max(cHi, C.entryPrice)) || 500) - 10);
-    const by2 = Math.min(volLineY - 12, (cS.priceToCoordinate(cLo) || 560) + 10);
+    const r1Ceil = F.levelPrices[0] > C.entryPrice
+      ? (C.entryPrice + (F.levelPrices[0] - C.entryPrice) * 0.42)
+      : (C.entryPrice * 1.03);
+    const invFloor = C.invPrice < C.entryPrice
+      ? (C.invPrice + (C.entryPrice - C.invPrice) * 0.25)
+      : (C.entryPrice * 0.96);
+    const topP = Math.min(Math.max(cHi, C.entryPrice), r1Ceil);
+    const botP = Math.max(Math.min(cLo, C.entryPrice), invFloor);
+    const yRefPx = cS.priceToCoordinate(C.entryPrice);
+    let by1 = Math.max(54, (cS.priceToCoordinate(topP) || 500) - 8);
+    let by2 = Math.min(volLineY - 12, (cS.priceToCoordinate(botP) || 560) + 8);
+    if (by2 - by1 > 82) {{
+      const ay = (yRefPx !== null && isFinite(yRefPx)) ? yRefPx : ((by1 + by2) / 2);
+      by1 = Math.max(54, ay - 41);
+      by2 = Math.min(volLineY - 12, by1 + 82);
+    }} else if (by2 - by1 < 42) {{
+      const mid = (by1 + by2) / 2;
+      by1 = Math.max(54, mid - 21);
+      by2 = Math.min(volLineY - 12, mid + 21);
+    }}
     const sb = document.createElement('div');
     sb.className = 'scan-ref-box';
     sb.style.left = bx1.toFixed(1) + 'px';
@@ -1981,12 +2007,11 @@ window.__renderFrame = function(fi) {{
       }}
     }}
 
-    // Subtitle sync
+    // Subtitle sync: hold most recent segment cleanly across brief 0.4s climb gaps (zero flicker!)
     let subTxt = C.defaultSub;
     for (const sg of C.segs) {{
-      if (t >= sg.t0 && t <= sg.t1 + 0.25) {{
+      if (t >= sg.t0) {{
         subTxt = sg.sub;
-        break;
       }}
     }}
     document.getElementById('sub-box').textContent = subTxt;
@@ -2034,9 +2059,9 @@ def encode_vertical_shorts_mp4(
     os.makedirs(os.path.dirname(os.path.abspath(out_mp4)), exist_ok=True)
     gop = int(out_fps) * 2
     v_flags = [
-        "-c:v", "libx264", "-profile:v", "high", "-level:v", "4.1",
+        "-c:v", "libx264", "-profile:v", "high", "-level:v", "5.0",
         "-pix_fmt", "yuv420p", "-preset", "veryfast", "-tune", "animation",
-        "-crf", "19", "-maxrate", "3400k", "-bufsize", "6800k",
+        "-crf", "18", "-maxrate", "5200k", "-bufsize", "10400k",
         "-r", str(int(out_fps)), "-g", str(gop), "-bf", "2", "-sc_threshold", "0",
         "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
         "-movflags", "+faststart",
@@ -2146,10 +2171,13 @@ def render_stage1_capture_shorts(
         with sync_playwright() as p:
             browser = p.chromium.launch(
                 headless=True,
-                args=["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"],
+                args=["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--force-color-profile=srgb"],
             )
             try:
-                page = browser.new_page(viewport={"width": SHORTS_W, "height": SHORTS_H}, device_scale_factor=1.0)
+                page = browser.new_page(
+                    viewport={"width": SHORTS_W, "height": SHORTS_H},
+                    device_scale_factor=SHORTS_SCALE_FACTOR,
+                )
                 page.goto(Path(html_path).resolve().as_uri(), wait_until="load", timeout=30000)
                 page.wait_for_function("window.__SHORTS_READY === true", timeout=15000)
                 page.wait_for_timeout(120)
@@ -2180,8 +2208,9 @@ def render_stage1_capture_shorts(
             "stage": 1,
             "symbol": symbol,
             "base": base,
-            "width": SHORTS_W,
-            "height": SHORTS_H,
+            "width": SHORTS_OUT_W,
+            "height": SHORTS_OUT_H,
+            "scale_factor": round(SHORTS_SCALE_FACTOR, 4),
             "in_fps": SHORTS_IN_FPS,
             "out_fps": SHORTS_OUT_FPS,
             "voice_rate": SHORTS_VOICE_RATE,

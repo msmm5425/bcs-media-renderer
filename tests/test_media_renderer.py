@@ -752,6 +752,8 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
         self.assertIn("left-time-mask", h0)
         self.assertIn("right-vol-mask", h0)
         self.assertIn("scan-ref-box", h0)
+        self.assertIn("r1Ceil", h0)
+        self.assertIn("maxBoxH = 86", h0)
         self.assertIn("cta-outline-gold", h0)
         self.assertIn("frame-gold", h0)
         self.assertIn("scan-time-pill", h0)

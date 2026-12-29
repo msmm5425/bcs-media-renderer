@@ -785,6 +785,7 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
 
     chart_cfg = {
         "variant": variant,
+        "tf": tf,
         "decimals": dec,
         "candles": [{"time": c["time"], "open": c["open"], "high": c["high"], "low": c["low"], "close": c["close"]} for c in candles],
         "volume": [
@@ -2102,38 +2103,55 @@ function renderTerminalChart() {{
         layer.appendChild(el);
       }});
 
-      // 6) Golden SCAN REF highlight box around scan detection candle cluster
+      // 6) Compact, proportional Golden SCAN REF box tightly anchored around detection price (never swallows R1/R2/PEAK)
       const sIdx = Math.max(0, Math.min(CFG.candles.length - 1, CFG.scanIdx));
-      const boxBack = CFG.variant === 'RESISTANCE_MAP' ? 8 : 11;
+      const is1H = String(CFG.tf || '').toUpperCase().indexOf('1H') !== -1;
+      const boxBack = is1H ? 4 : (CFG.variant === 'RESISTANCE_MAP' ? 6 : 7);
       const bStart = Math.max(0, sIdx - boxBack);
       const bEnd = sIdx;
       const x1Raw = ts.timeToCoordinate(CFG.candles[bStart].time);
       const x2Raw = ts.timeToCoordinate(CFG.candles[bEnd].time);
       if (x1Raw !== null && x2Raw !== null) {{
+        let bx2 = Math.min(plotRight - 10, x2Raw + 10);
         let bx1 = x1Raw - 8;
-        let bx2 = x2Raw + 10;
-        if (bx2 - bx1 < 96) bx1 = bx2 - 96;
+        const maxBoxW = is1H ? 128 : 148;
+        const minBoxW = 78;
+        if (bx2 - bx1 > maxBoxW) bx1 = bx2 - maxBoxW;
+        if (bx2 - bx1 < minBoxW) bx1 = bx2 - minBoxW;
         bx1 = Math.max(railRight + 6, bx1);
-        bx2 = Math.min(plotRight - 10, Math.max(bx1 + 60, bx2));
+        bx2 = Math.min(plotRight - 10, Math.max(bx1 + 64, bx2));
+
         let cLo = Infinity;
         let cHi = -Infinity;
         for (let j = bStart; j <= bEnd; j++) {{
           if (CFG.candles[j].low < cLo) cLo = CFG.candles[j].low;
           if (CFG.candles[j].high > cHi) cHi = CFG.candles[j].high;
         }}
-        const topPrice = Math.max(cHi, CFG.refPrice);
-        const botPrice = CFG.variant === 'RESISTANCE_MAP'
-          ? cLo
-          : Math.min(cLo, CFG.invPrice + (CFG.refPrice - CFG.invPrice) * 0.18);
+        // Hard price-band guard around REF so historical spike wicks never inflate SCAN REF into R1/R2/PEAK!
+        const r1Ceil = CFG.r1Price > CFG.refPrice
+          ? (CFG.refPrice + (CFG.r1Price - CFG.refPrice) * 0.42)
+          : (CFG.refPrice * 1.03);
+        const invFloor = CFG.invPrice < CFG.refPrice
+          ? (CFG.invPrice + (CFG.refPrice - CFG.invPrice) * 0.25)
+          : (CFG.refPrice * 0.96);
+        const topPrice = Math.min(Math.max(cHi, CFG.refPrice), r1Ceil);
+        const botPrice = Math.max(Math.min(cLo, CFG.refPrice), invFloor);
+        const yRefPx = candleSeries.priceToCoordinate(CFG.refPrice);
         let by1 = candleSeries.priceToCoordinate(topPrice);
         let by2 = candleSeries.priceToCoordinate(botPrice);
         if (by1 !== null && by2 !== null) {{
-          by1 = Math.max(28, by1 - 10);
-          by2 = Math.min(maxY, by2 + 10);
-          if (by2 - by1 < 46) {{
+          by1 = Math.max(46, by1 - 8);
+          by2 = Math.min(maxY - 6, by2 + 8);
+          const maxBoxH = 86;
+          const minBoxH = 44;
+          if (by2 - by1 > maxBoxH) {{
+            const anchorY = (yRefPx !== null && isFinite(yRefPx)) ? yRefPx : ((by1 + by2) / 2);
+            by1 = Math.max(46, anchorY - maxBoxH * 0.50);
+            by2 = Math.min(maxY - 6, by1 + maxBoxH);
+          }} else if (by2 - by1 < minBoxH) {{
             const mid = (by1 + by2) / 2;
-            by1 = Math.max(28, mid - 23);
-            by2 = Math.min(maxY, mid + 23);
+            by1 = Math.max(46, mid - minBoxH / 2);
+            by2 = Math.min(maxY - 6, mid + minBoxH / 2);
           }}
           const box = document.createElement('div');
           box.className = 'scan-ref-box';
