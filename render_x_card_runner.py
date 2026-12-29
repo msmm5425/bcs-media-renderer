@@ -40,7 +40,9 @@ from post_templates import fmt_price
 
 CARD_WIDTH = 1200
 CARD_HEIGHT = 1500
-CARD_SCALE_FACTOR = 2  # 2x Retina lossless output -> 2400x3000 px PNG (zero blur on X mobile/desktop)
+CARD_OUTPUT_WIDTH = 3200   # True 4K 4:5 output (<= X Premium 4096px lossless limit -> zero server downscale!)
+CARD_OUTPUT_HEIGHT = 4000
+CARD_SCALE_FACTOR = CARD_OUTPUT_WIDTH / CARD_WIDTH  # Exact 8/3 (~2.6667x native HiDPI)
 TMP_X_CARDS_DIR = "tmp_x_cards"
 TELEGRAM_PHOTO_CAPTION_SAFE_MAX = 1000
 X_INTENT_URL_MAX_BYTES = 1500
@@ -2250,11 +2252,7 @@ function renderTerminalChart() {{
               window.__CHART_PAINTED_SAMPLES = painted;
             }}
           }} catch (_e) {{}}
-          snap.style.width = W + 'px';
-          snap.style.height = H + 'px';
-          snap.style.display = 'block';
-          chartEl.innerHTML = '';
-          chartEl.appendChild(snap);
+          // Keep live native HiDPI LightweightCharts DOM intact (do NOT overwrite with 1x snap canvas!)
         }}
       }}
     }} catch (e) {{
@@ -2280,7 +2278,7 @@ if (document.fonts && document.fonts.ready) {{
 
 
 def render_x_card_png(item: Dict[str, Any], out_png: str) -> str:
-    """Render ultra-crisp 2x Retina 2400x3000 lossless PNG using Playwright Chromium + local LightweightCharts."""
+    """Render ultra-crisp 4K (3200x4000) native HiDPI sRGB lossless PNG using Playwright Chromium + LightweightCharts."""
     from playwright.sync_api import sync_playwright
 
     os.makedirs(os.path.dirname(os.path.abspath(out_png)), exist_ok=True)
@@ -2290,7 +2288,7 @@ def render_x_card_png(item: Dict[str, Any], out_png: str) -> str:
     with sync_playwright() as p:
         browser = p.chromium.launch(
             headless=True,
-            args=["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"],
+            args=["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--force-color-profile=srgb"],
         )
         try:
             page = browser.new_page(
@@ -2361,7 +2359,7 @@ def build_operator_card_delivery_spec(item: Dict[str, Any]) -> Dict[str, Any]:
         sub_note = f"실시간 스캐너 감지 알림 · 12시간 지연 공개 (SCAN {html.escape(item['scan_utc'])})"
     meta_header = (
         f"🃏 <b>${html.escape(item['ticker'])} ({html.escape(item['exchange'])})</b> · <b>{html.escape(variant_ko)}</b>{r1_note}\n"
-        f"<i>{sub_note} · 무손실 {CARD_WIDTH * CARD_SCALE_FACTOR}×{CARD_HEIGHT * CARD_SCALE_FACTOR} PNG</i>"
+        f"<i>{sub_note} · 무손실 4K {CARD_OUTPUT_WIDTH}×{CARD_OUTPUT_HEIGHT} PNG</i>"
     )
 
     if is_milestone:
@@ -2499,7 +2497,7 @@ def run_x_cards_from_payload(payload_path: str, *, dry_run_dir: str = "") -> Dic
             if idx > 0:
                 time.sleep(1.2)
             spec = build_operator_card_delivery_spec(item)
-            hd_fname = f"{item['symbol']}_{item['variant']}_{CARD_WIDTH * CARD_SCALE_FACTOR}x{CARD_HEIGHT * CARD_SCALE_FACTOR}_HD.png"
+            hd_fname = f"{item['symbol']}_{item['variant']}_{CARD_OUTPUT_WIDTH}x{CARD_OUTPUT_HEIGHT}_4K.png"
             if _send_operator_document(op_token, op_chat_id, png_path, hd_fname, spec["photo_caption"], spec["reply_markup"]):
                 sent += 1
                 if spec.get("followup_text"):
