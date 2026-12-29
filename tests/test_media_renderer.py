@@ -738,6 +738,8 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
         # 3-A / 2-A alignment check + v6 pro typography, dual EMA 9/20, custom Y-axis pills & official emblem
         p0 = rx.build_x_card_post_text(items[0])
         self.assertIn("Bull Engine Live Dashboard", p0)
+        self.assertNotIn("Near-term resistance", p0)
+        self.assertNotIn("Key mid-range supply", p0)
         h0 = rx.build_x_card_html(items[0])
         h1 = rx.build_x_card_html(items[1])
         h2 = rx.build_x_card_html(items[2])
