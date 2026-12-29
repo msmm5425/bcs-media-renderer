@@ -770,40 +770,40 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     -webkit-font-smoothing: antialiased;
     text-rendering: geometricPrecision;
   }}
-  /* A-2 Full-Fit Rounded Metallic Outer Frame (4px gutter + 4px gradient rim, corner-safe under X feed clipping) */
+  /* A-2 Feed-First High-Visibility Metallic Outer Frame (2px edge + 8px vivid luminous rim so border pops on X feed WITHOUT tapping, corner-safe under X feed clipping) */
   .frame-shell {{
     width: {CARD_WIDTH}px;
     height: {CARD_HEIGHT}px;
-    padding: 4px;
+    padding: 2px;
     background: #0A101E;
     display: flex;
   }}
   .frame-ring {{
     width: 100%;
     height: 100%;
-    padding: 4px;
-    border-radius: 32px;
+    padding: 8px;
+    border-radius: 36px;
     display: flex;
   }}
   .frame-gold {{
-    background: linear-gradient(145deg, #FEF08A 0%, #FBBF24 24%, #D97706 50%, #FDE047 76%, #B45309 100%);
-    box-shadow: 0 0 14px rgba(251,191,36,0.34);
+    background: linear-gradient(145deg, #FEF9C3 0%, #FBBF24 22%, #F59E0B 48%, #FEF08A 74%, #D97706 100%);
+    box-shadow: 0 0 22px rgba(251,191,36,0.52);
   }}
   .frame-emerald {{
-    background: linear-gradient(145deg, #A7F3D0 0%, #22E59B 24%, #059669 50%, #6EE7B7 76%, #047857 100%);
-    box-shadow: 0 0 14px rgba(34,229,155,0.36);
+    background: linear-gradient(145deg, #D1FAE5 0%, #22E59B 22%, #10B981 48%, #6EE7B7 74%, #059669 100%);
+    box-shadow: 0 0 22px rgba(34,229,155,0.54);
   }}
   .canvas {{
     width: 100%;
     height: 100%;
     border-radius: 28px;
-    padding: 15px 14px 12px 14px;
+    padding: 13px 13px 11px 13px;
     display: flex;
     flex-direction: column;
     gap: 11px;
     position: relative;
     overflow: hidden;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.22);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.28), inset 0 0 18px rgba(251,191,36,0.10);
   }}
   .glow-gold {{
     background:
