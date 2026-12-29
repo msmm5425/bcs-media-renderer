@@ -580,10 +580,11 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
         if variant == "EARLY_R2" and r2_hit_idx is None:
             r2_hit_idx = peak_idx
 
-    # Status pill, canvas ambient glow, brand strip right metric, pro 2-line bento cards (with micro-pills & left accent bar), CTA
+    # Status pill, canvas ambient glow, outer A-2 metallic frame, brand strip right metric, pro 2-line bento cards, CTA
     header_handle_html = ""
     if variant == "EARLY_R2":
         canvas_glow_cls = "glow-emerald"
+        frame_cls = "frame-emerald"
         pill_cls = "pill-emerald"
         pill_txt = "R2 RESISTANCE REACHED"
         brand_right_html = (
@@ -609,6 +610,7 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
         )
     elif variant == "EARLY_PEAK":
         canvas_glow_cls = "glow-gold"
+        frame_cls = "frame-gold"
         pill_cls = "pill-gold"
         pill_txt = "STRATEGY CLOSED · PEAK"
         brand_right_html = (
@@ -627,6 +629,7 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
         cta_html = '<span>100% Resistance &amp; Invalidation Logged · @bcs_scn bio</span>'
     else:
         canvas_glow_cls = "glow-gold"
+        frame_cls = "frame-gold"
         pill_cls = "pill-gold"
         pill_txt = "RESISTANCE MAP"
         brand_right_html = (
@@ -689,10 +692,10 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
         else '<div class="bull-logo bull-mono">B</div>'
     )
 
-    # Whitespace padding bars: left rail space so candles NEVER overlap left labels + clean right breathing room
+    # Whitespace padding bars: slim 19% left rail so candles fill more width while never overlapping left labels
     step_sec = (candles[-1]["time"] - candles[-2]["time"]) if len(candles) >= 2 else (3600 if tf == "1H" else 900)
     step_sec = max(60, int(step_sec))
-    left_pad = max(11, int(round(len(candles) * 0.22)))
+    left_pad = max(9, int(round(len(candles) * 0.19)))
     right_pad = 10 if variant == "RESISTANCE_MAP" else 6
     ws_head = [{"time": int(candles[0]["time"] - step_sec * i)} for i in range(left_pad, 0, -1)]
     ws_tail = [{"time": int(candles[-1]["time"] + step_sec * i)} for i in range(1, right_pad + 1)]
@@ -760,21 +763,47 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   html, body {{
     width: {CARD_WIDTH}px;
     height: {CARD_HEIGHT}px;
-    background: #0E1526;
+    background: #0A101E;
     color: #FFFFFF;
     font-family: 'Plus Jakarta Sans', 'Inter', 'Noto Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     overflow: hidden;
     -webkit-font-smoothing: antialiased;
     text-rendering: geometricPrecision;
   }}
+  /* A-2 Full-Fit Rounded Metallic Outer Frame (4px gutter + 4px gradient rim, corner-safe under X feed clipping) */
+  .frame-shell {{
+    width: {CARD_WIDTH}px;
+    height: {CARD_HEIGHT}px;
+    padding: 4px;
+    background: #0A101E;
+    display: flex;
+  }}
+  .frame-ring {{
+    width: 100%;
+    height: 100%;
+    padding: 4px;
+    border-radius: 32px;
+    display: flex;
+  }}
+  .frame-gold {{
+    background: linear-gradient(145deg, #FEF08A 0%, #FBBF24 24%, #D97706 50%, #FDE047 76%, #B45309 100%);
+    box-shadow: 0 0 14px rgba(251,191,36,0.34);
+  }}
+  .frame-emerald {{
+    background: linear-gradient(145deg, #A7F3D0 0%, #22E59B 24%, #059669 50%, #6EE7B7 76%, #047857 100%);
+    box-shadow: 0 0 14px rgba(34,229,155,0.36);
+  }}
   .canvas {{
-    width: 1200px;
-    height: 1500px;
-    padding: 22px 28px 16px 28px;
+    width: 100%;
+    height: 100%;
+    border-radius: 28px;
+    padding: 15px 14px 12px 14px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 11px;
     position: relative;
+    overflow: hidden;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.22);
   }}
   .glow-gold {{
     background:
@@ -1489,6 +1518,8 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
 </style>
 </head>
 <body>
+<div class="frame-shell">
+<div class="frame-ring {frame_cls}">
 <div class="canvas {canvas_glow_cls}">
   <div class="header">
     <div class="h-left">
@@ -1548,6 +1579,8 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     <div class="cta-bar {cta_cls}">{cta_html}</div>
     <div class="micro-footer">Scanner data output simulation only · Not financial advice (NFA)</div>
   </div>
+</div>
+</div>
 </div>
 
 <script>

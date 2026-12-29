@@ -751,9 +751,12 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
         self.assertIn("right-vol-mask", h0)
         self.assertIn("scan-ref-box", h0)
         self.assertIn("cta-outline-gold", h0)
+        self.assertIn("frame-gold", h0)
         self.assertIn("glow-emerald", h1)
+        self.assertIn("frame-emerald", h1)
         self.assertIn("addAreaSeries", h1)
         self.assertIn("cta-solid-gold", h2)
+        self.assertIn("frame-gold", h2)
         self.assertIn("coin-monogram", h2)
 
         # Option 3-B (early_trigger) & Option 5-A (MILESTONE_R2, MILESTONE_PEAK) variants + numeric ticker search fallback
