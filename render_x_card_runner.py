@@ -2443,8 +2443,9 @@ def _send_operator_document(
     filename: str,
     caption: str,
     reply_markup: Optional[Dict[str, Any]] = None,
+    max_attempts: int = 3,
 ) -> bool:
-    """Send 100% uncompressed lossless 2400x3000 original PNG as a single Telegram Document with inline X buttons."""
+    """Send 100% uncompressed lossless 4K original PNG as a Telegram Document with transient-timeout retries."""
     data: Dict[str, Any] = {
         "chat_id": str(op_chat_id),
         "caption": caption,
@@ -2452,20 +2453,35 @@ def _send_operator_document(
     }
     if reply_markup:
         data["reply_markup"] = json.dumps(reply_markup, ensure_ascii=False)
-    with open(png_path, "rb") as fh:
-        resp = requests.post(
-            f"https://api.telegram.org/bot{op_token}/sendDocument",
-            data=data,
-            files={"document": (filename, fh, "image/png")},
-            timeout=45,
-        )
-    if resp.status_code != 200:
-        print(f"[render_x_card_runner] sendDocument HTTP {resp.status_code}: {resp.text[:220]}")
-        return False
-    return True
+    backoffs = (2.0, 5.0, 10.0)
+    for attempt in range(1, max(1, int(max_attempts)) + 1):
+        try:
+            with open(png_path, "rb") as fh:
+                resp = requests.post(
+                    f"https://api.telegram.org/bot{op_token}/sendDocument",
+                    data=data,
+                    files={"document": (filename, fh, "image/png")},
+                    timeout=(15, 75),
+                )
+            if resp.status_code == 200:
+                return True
+            print(f"[render_x_card_runner] sendDocument attempt {attempt} HTTP {resp.status_code}: {resp.text[:220]}")
+            if resp.status_code < 500 and resp.status_code != 429:
+                return False
+        except (requests.exceptions.RequestException, TimeoutError, OSError) as exc:
+            print(f"[render_x_card_runner] sendDocument attempt {attempt} error: {exc}")
+        if attempt < max_attempts:
+            time.sleep(backoffs[min(attempt - 1, len(backoffs) - 1)])
+    return False
 
 
-def _send_operator_message(op_token: str, op_chat_id: str, text: str, reply_markup: Optional[Dict[str, Any]] = None) -> bool:
+def _send_operator_message(
+    op_token: str,
+    op_chat_id: str,
+    text: str,
+    reply_markup: Optional[Dict[str, Any]] = None,
+    max_attempts: int = 3,
+) -> bool:
     payload: Dict[str, Any] = {
         "chat_id": str(op_chat_id),
         "text": text,
@@ -2474,15 +2490,24 @@ def _send_operator_message(op_token: str, op_chat_id: str, text: str, reply_mark
     }
     if reply_markup:
         payload["reply_markup"] = reply_markup
-    resp = requests.post(
-        f"https://api.telegram.org/bot{op_token}/sendMessage",
-        json=payload,
-        timeout=20,
-    )
-    if resp.status_code != 200:
-        print(f"[render_x_card_runner] sendMessage HTTP {resp.status_code}: {resp.text[:220]}")
-        return False
-    return True
+    backoffs = (2.0, 5.0, 10.0)
+    for attempt in range(1, max(1, int(max_attempts)) + 1):
+        try:
+            resp = requests.post(
+                f"https://api.telegram.org/bot{op_token}/sendMessage",
+                json=payload,
+                timeout=(10, 30),
+            )
+            if resp.status_code == 200:
+                return True
+            print(f"[render_x_card_runner] sendMessage attempt {attempt} HTTP {resp.status_code}: {resp.text[:220]}")
+            if resp.status_code < 500 and resp.status_code != 429:
+                return False
+        except (requests.exceptions.RequestException, TimeoutError, OSError) as exc:
+            print(f"[render_x_card_runner] sendMessage attempt {attempt} error: {exc}")
+        if attempt < max_attempts:
+            time.sleep(backoffs[min(attempt - 1, len(backoffs) - 1)])
+    return False
 
 
 def run_x_cards_from_payload(payload_path: str, *, dry_run_dir: str = "") -> Dict[str, Any]:

@@ -869,6 +869,18 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
             self.assertIn("R2 저항 도달", order_log[1][1])
             self.assertEqual(len(order_log[1][2]["inline_keyboard"]), 3)
 
+        # Transient write timeout retry recovery on 4K sendDocument
+        with tempfile.TemporaryDirectory() as td_retry:
+            fake_png = Path(td_retry) / "card_4k.png"
+            fake_png.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64)
+            ok_resp = mock.MagicMock(status_code=200, text="ok")
+            with (
+                mock.patch.object(rx.time, "sleep", return_value=None),
+                mock.patch.object(rx.requests, "post", side_effect=[TimeoutError("write timed out"), ok_resp]) as m_post,
+            ):
+                self.assertTrue(rx._send_operator_document("op:tok", "999", str(fake_png), "card_4k.png", "cap"))
+                self.assertEqual(m_post.call_count, 2)
+
         # Workflow isolation check & bundled local assets
         wf_x = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "render_x_cards.yml").read_text(encoding="utf-8")
         self.assertIn("group: bcs-x-cards", wf_x)
