@@ -798,6 +798,28 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
         self.assertIn("2400×3000", sp_3b["photo_caption"])
         self.assertFalse(sp_3b["split"])
 
+        # Option 2-A: display-only context badges (strict allowlist + OMIT None + chart top-left status pill)
+        ctx_sample = dict(ms_samples[0])
+        ctx_sample["context_badges"] = {
+            "FLOW": "ALIGN",
+            "CROWD": "BAL",
+            "RS": "LAG",
+            "TAKER": None,
+            "raw_leak": "0.1234",
+            "track_id": "TRACK_A",
+        }
+        with mock.patch.dict(os.environ, {"BCS_OFFLINE_TEST": "1"}, clear=False):
+            ctx_item = rx.normalize_x_card_item(ctx_sample, fetch_icon=False)
+        self.assertEqual(ctx_item["context_badges"], [("FLOW", "ALIGN"), ("CROWD", "BAL"), ("RS", "LAG")])
+        ctx_html = rx.build_x_card_html(ctx_item)
+        self.assertIn("chart-status-pill", ctx_html)
+        self.assertIn("ctx-grid", ctx_html)
+        self.assertIn("FLOW:", ctx_html)
+        self.assertIn("ALIGN", ctx_html)
+        self.assertNotIn("TAKER:", ctx_html)
+        self.assertNotIn("raw_leak", ctx_html)
+        self.assertNotIn("TRACK_A", ctx_html)
+
         # Single lossless sendDocument delivery per coin (zero redundant sendPhoto!)
         with tempfile.TemporaryDirectory() as td_doc:
             pl_doc = Path(td_doc) / "pl.json"

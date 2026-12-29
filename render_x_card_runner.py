@@ -65,6 +65,29 @@ FORBIDDEN_POST_PATTERNS = (
     r"\bguaranteed\b",
 )
 
+CONTEXT_BADGE_ORDER = ("FLOW", "CROWD", "RS", "TAKER")
+ALLOWED_CONTEXT_BADGE_VALUES = {
+    "FLOW": ("ALIGN", "MIX", "DIV"),
+    "CROWD": ("BAL", "TILT", "HOT"),
+    "RS": ("LEAD", "FLAT", "LAG"),
+    "TAKER": ("BID", "MIX", "ASK"),
+}
+
+
+def _sanitize_context_badges(raw_badges: Any) -> List[Tuple[str, str]]:
+    """Strict display-only allowlist filter: omits None/unknown/raw decimals."""
+    if not isinstance(raw_badges, dict):
+        return []
+    out: List[Tuple[str, str]] = []
+    for k in CONTEXT_BADGE_ORDER:
+        v = raw_badges.get(k)
+        if not isinstance(v, str):
+            continue
+        vu = v.upper().strip()
+        if vu in ALLOWED_CONTEXT_BADGE_VALUES[k]:
+            out.append((k, vu))
+    return out
+
 
 def assert_x_card_image_compliant(visible_text: str) -> str:
     txt = str(visible_text or "")
@@ -401,6 +424,7 @@ def normalize_x_card_item(raw_item: Dict[str, Any], *, fetch_icon: bool = True) 
         "icon_b64": icon_b64,
         "candles": chosen,
         "r1_already_touched": bool(highest_lv >= 1 and variant == "RESISTANCE_MAP"),
+        "context_badges": _sanitize_context_badges(raw_item.get("context_badges")),
     }
 
 
@@ -692,6 +716,46 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
         else '<div class="bull-logo bull-mono">B</div>'
     )
 
+    # Option 2-A: If display-only context_badges are present, lift status ribbon into chart top-left
+    # and render the 2x2 FLOW/CROWD/RS/TAKER high-contrast pills on the right of the brand bar!
+    ctx_pairs: List[Tuple[str, str]] = list(item.get("context_badges") or [])
+    has_ctx_badges = len(ctx_pairs) > 0
+    chart_status_html = ""
+    if has_ctx_badges:
+        if variant == "EARLY_R2":
+            chart_status_html = (
+                f'<div class="chart-status-pill csp-emerald">'
+                f'<span class="csp-dot"></span><span>+{r2["pct"]:.1f}% · R2 REACHED</span></div>'
+            )
+        elif variant == "EARLY_PEAK":
+            chart_status_html = (
+                f'<div class="chart-status-pill csp-gold">'
+                f'<span class="csp-dot"></span><span>+{peak_pct:.1f}% · PEAK MOVE</span></div>'
+            )
+        else:
+            chart_status_html = (
+                '<div class="chart-status-pill csp-gold">'
+                '<span class="csp-dot"></span><span>LIVE RESISTANCE LOG</span></div>'
+            )
+
+        def _ctx_tone(v_str: str) -> str:
+            if v_str in ("ALIGN", "BAL", "LEAD", "BID"):
+                return "ctx-pos"
+            if v_str in ("DIV", "HOT", "ASK"):
+                return "ctx-warn"
+            return "ctx-mid"
+
+        ctx_items_html = "".join(
+            f'<div class="ctx-pill {_ctx_tone(v)}">'
+            f'<span class="ctx-dot"></span>'
+            f'<span class="ctx-k">{html.escape(k)}:</span>'
+            f'<span class="ctx-v">{html.escape(v)}</span>'
+            f"</div>"
+            for k, v in ctx_pairs
+        )
+        grid_cls = "ctx-grid ctx-grid-1col" if len(ctx_pairs) == 1 else "ctx-grid"
+        brand_right_html = f'<div class="{grid_cls}">{ctx_items_html}</div>'
+
     # Ultra-slim 8.5% left rail (short REF/INV codes) + compact right padding so 120/100 candles fill wide across chart
     step_sec = (candles[-1]["time"] - candles[-2]["time"]) if len(candles) >= 2 else (3600 if tf == "1H" else 900)
     step_sec = max(60, int(step_sec))
@@ -746,6 +810,7 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
         "scanIdx": scan_idx,
         "scanTime": candles[scan_idx]["time"],
         "scanTimeLabel": scan_utc,
+        "hasTopLeftStatus": has_ctx_badges,
         "r1HitTime": candles[r1_hit_idx]["time"] if r1_hit_idx is not None else None,
         "r2HitTime": candles[r2_hit_idx]["time"] if r2_hit_idx is not None else None,
         "peakTime": candles[peak_idx]["time"] if variant == "EARLY_PEAK" else None,
@@ -1238,13 +1303,13 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     margin-top: 3px;
   }}
 
-  /* 3. Middle Brand Profile Bar (~5.5% = 82px) */
+  /* 3. Middle Brand Profile Bar (~6.1% = 92px; fits 2x2 high-contrast context badges cleanly) */
   .brand-bar {{
-    height: 82px;
+    height: 92px;
     background: linear-gradient(180deg, #19253F 0%, #131D31 100%);
     border: 1.5px solid rgba(148,163,184,0.30);
     border-radius: 15px;
-    padding: 0 22px;
+    padding: 0 20px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1253,6 +1318,94 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     overflow: hidden;
     box-shadow: 0 8px 24px rgba(0,0,0,0.32), inset 0 1px 0 rgba(255,255,255,0.12);
   }}
+  /* Top-left inside chart status badge (Option 2-A) */
+  .chart-status-pill {{
+    position: absolute;
+    left: 16px;
+    top: 10px;
+    z-index: 26;
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 17.5px;
+    font-weight: 800;
+    letter-spacing: 0.75px;
+    white-space: nowrap;
+    backdrop-filter: blur(8px);
+    pointer-events: none;
+  }}
+  .csp-gold {{
+    background: rgba(14, 22, 38, 0.88);
+    border: 1.6px solid rgba(251, 191, 36, 0.65);
+    color: #FEF08A;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.42), 0 0 16px rgba(251, 191, 36, 0.18);
+  }}
+  .csp-gold .csp-dot {{
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #FBBF24;
+    box-shadow: 0 0 12px rgba(251, 191, 36, 0.95);
+  }}
+  .csp-emerald {{
+    background: rgba(8, 30, 26, 0.90);
+    border: 1.6px solid rgba(77, 245, 181, 0.72);
+    color: #7CFFD0;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.42), 0 0 18px rgba(34, 229, 155, 0.24);
+  }}
+  .csp-emerald .csp-dot {{
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #22E59B;
+    box-shadow: 0 0 12px rgba(34, 229, 155, 0.95);
+  }}
+  /* 2x2 Display-only Context Badges Grid on Brand Bar Right */
+  .ctx-grid {{
+    display: grid;
+    grid-template-columns: repeat(2, minmax(192px, auto));
+    gap: 7px 10px;
+    align-items: center;
+  }}
+  .ctx-grid-1col {{
+    grid-template-columns: minmax(192px, auto);
+  }}
+  .ctx-pill {{
+    height: 34px;
+    padding: 0 13px;
+    border-radius: 9px;
+    background: rgba(11, 18, 34, 0.90);
+    border: 1.5px solid rgba(148, 163, 184, 0.42);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 17.5px;
+    font-weight: 800;
+    letter-spacing: 0.2px;
+    white-space: nowrap;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }}
+  .ctx-dot {{
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }}
+  .ctx-k {{ color: #CBD5E1; }}
+  .ctx-pos {{ border-color: rgba(77, 245, 181, 0.50); }}
+  .ctx-pos .ctx-dot {{ background: #22E59B; box-shadow: 0 0 9px rgba(34, 229, 155, 0.90); }}
+  .ctx-pos .ctx-v {{ color: #4DF5B5; }}
+  .ctx-mid {{ border-color: rgba(251, 191, 36, 0.50); }}
+  .ctx-mid .ctx-dot {{ background: #FBBF24; box-shadow: 0 0 9px rgba(251, 191, 36, 0.90); }}
+  .ctx-mid .ctx-v {{ color: #FDE047; }}
+  .ctx-warn {{ border-color: rgba(255, 133, 144, 0.56); }}
+  .ctx-warn .ctx-dot {{ background: #FF5B69; box-shadow: 0 0 9px rgba(255, 91, 105, 0.90); }}
+  .ctx-warn .ctx-v {{ color: #FF8590; }}
   .brand-bar::before {{
     content: '';
     position: absolute;
@@ -1588,6 +1741,7 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     <div id="chart-stage">
       <div id="chart-el"></div>
       <div id="callout-layer"></div>
+      {chart_status_html}
     </div>
   </div>
 
@@ -1650,7 +1804,7 @@ function renderTerminalChart() {{
       entireTextOnly: true,
       ticksVisible: false,
       minimumWidth: 156,
-      scaleMargins: {{ top: 0.06, bottom: 0.19 }},
+      scaleMargins: {{ top: CFG.hasTopLeftStatus ? 0.095 : 0.06, bottom: 0.19 }},
     }},
     timeScale: {{
       borderColor: 'rgba(148, 163, 184, 0.26)',
@@ -1883,7 +2037,7 @@ function renderTerminalChart() {{
         rawRightPills.push({{ price: CFG.invPrice, cls: 'rp-red' }});
       }}
 
-      const minY = 24;
+      const minY = CFG.hasTopLeftStatus ? 64 : 24;
       const relaxList = (arr, gapFn, hiBoundY) => {{
         for (let i = 0; i < arr.length; i++) {{
           arr[i].y = Math.max(minY, Math.min(hiBoundY, arr[i].y));

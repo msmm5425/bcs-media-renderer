@@ -165,6 +165,7 @@ jobs:
                           {"label": "R5", "price": 255.5, "pct": 40.0},
                       ],
                       "candles_15m": sol_c,
+                      "context_badges": {"FLOW": "ALIGN", "CROWD": "BAL", "RS": "LAG", "TAKER": "BID"},
                   },
                   {
                       "signal_id": "dry_bybit_aero",
@@ -185,6 +186,7 @@ jobs:
                           {"label": "R5", "price": 1.736, "pct": 40.0},
                       ],
                       "candles_15m": aero_c,
+                      "context_badges": {"FLOW": "ALIGN", "CROWD": "TILT", "RS": "LEAD", "TAKER": None},
                   },
                   {
                       "signal_id": "dry_num_4usdt",
@@ -208,6 +210,7 @@ jobs:
                       ],
                       "candles_15m": num_c,
                       "candles_1h": num_c,
+                      "context_badges": {"FLOW": "MIX", "CROWD": "HOT", "RS": "LEAD", "TAKER": "BID"},
                   },
               ]
           }
