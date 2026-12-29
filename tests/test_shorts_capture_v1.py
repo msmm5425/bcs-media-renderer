@@ -18,8 +18,20 @@ def test_stage1_copy_option_2a_zero_forbidden_terms():
     assert "Fibonacci" not in joined
     assert "high-volume node" not in joined.lower()
     assert "neural telemetry" not in joined.lower()
-    assert "Strategy Invalidation" in joined
+    assert "invalidation" in joined.lower()
+    assert "times risk" in joined
+    assert " R " not in joined  # Prevent ASR mishearing "1.3 R" as "1.3 are"
     assert "@bcs_scn_247" in joined
+    exit_seg = next(s for s in segments if s["key"] == "exit")
+    assert "telegram" in exit_seg["tts_en"].lower()
+    assert "@bcs_scn_247" in exit_seg["sub_en"]
+
+
+def test_stage1_spoken_price_trims_trailing_zeros():
+    assert sc._fmt_price_spoken(142.800) == "142.8"
+    assert sc._fmt_price_spoken(153.510) == "153.51"
+    assert sc._fmt_price_spoken(100.000) == "100"
+    assert sc._fmt_price_spoken(0.08817) == "0.0882"
 
 
 def test_stage1_compliance_guard_blocks_forbidden_words():
@@ -88,3 +100,7 @@ def test_stage1_html_builds_cleanly_with_all_timeframes_and_badges():
     assert "1.2345" not in html_doc
     assert "BULL SCANNER" in html_doc
     assert "@bcs_scn_247" in html_doc
+    assert "tg-handle-pill" in html_doc
+    assert "#2AABEE" in html_doc
+    assert "#B45309" in html_doc  # Metallic Gold rocket shaft (replaces emerald)
+    assert "const shaftW = 8;" in html_doc

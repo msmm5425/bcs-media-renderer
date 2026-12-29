@@ -55,9 +55,9 @@ SHORTS_W = 1080
 SHORTS_H = 1920
 SHORTS_IN_FPS = 10
 SHORTS_OUT_FPS = 30
-SHORTS_VOICE_RATE = "+20%"  # Native 1.2x neural prosody for crystal-clear YouTube Auto-Dubbing ASR
-SHORTS_ARROW_DRAW_SEC = 0.72
-SHORTS_BGM_VOL = 0.09  # Keep BGM subtle so YouTube Auto-Dubbing ASR stays crisp
+SHORTS_VOICE_RATE = "+24%"  # Crisp ~1.24x broadcast cadence (~58-64s total) optimized for YouTube Auto-Dubbing ASR
+SHORTS_ARROW_DRAW_SEC = 0.62
+SHORTS_BGM_VOL = 0.08  # Keep BGM ultra-clean so YouTube Auto-Dubbing ASR stays 100% accurate
 SHORTS_MAX_DURATION_SEC = 180.0
 
 # 12h delay + 30-minute minimum upload spacing between consecutive Shorts uploads
@@ -225,6 +225,26 @@ def _fmt_usd_spoken(v: Any) -> str:
     if val >= 1e3:
         return f"{val / 1e3:.0f} thousand dollar"
     return "active perpetual"
+
+
+def _fmt_price_spoken(px: float) -> str:
+    """Spoken-friendly price formatting (strips trailing zeros so TTS never reads 'point eight zero zero')."""
+    v = abs(to_float(px, 0.0))
+    if v <= 0:
+        return "zero"
+    if v >= 1000:
+        s = f"{v:.1f}"
+    elif v >= 10:
+        s = f"{v:.2f}"
+    elif v >= 1:
+        s = f"{v:.3f}"
+    elif v >= 0.01:
+        s = f"{v:.4f}"
+    else:
+        s = f"{v:.6f}"
+    if "." in s:
+        s = s.rstrip("0").rstrip(".")
+    return s
 
 
 def _price_decimals(px: float) -> int:
@@ -511,33 +531,35 @@ def build_stage1_copy_segments(payload: Dict[str, Any]) -> Tuple[List[Dict[str, 
 
     entry_str = fmt_price(entry_p)
     inv_str = fmt_price(inv_p)
+    entry_spoken = _fmt_price_spoken(entry_p)
+    inv_spoken = _fmt_price_spoken(inv_p)
     levels = _normalize_levels(payload)
     r1, r2, r3, r4, r5 = levels
 
     r_copy = [
         (
-            f"R1 Resistance · +{r1['pct']:.1f}% ({r1['price_str']}) · {r1['rr']:.1f}R Near-Term Swing Ceiling",
-            f"R1 resistance at plus {r1['pct']:.1f} percent, {r1['price_str']}. First {r1['rr']:.1f} R intraday swing ceiling.",
+            f"R1 · +{r1['pct']:.1f}% ({r1['price_str']}) · {r1['rr']:.1f}R Near-Term Swing Ceiling",
+            f"Level R1 at plus {r1['pct']:.1f} percent, {_fmt_price_spoken(r1['price'])}. First {r1['rr']:.1f} times risk swing ceiling.",
             f"15M · {r1['rr']:.1f}R Near-Term Swing Ceiling",
         ),
         (
-            f"R2 Resistance · +{r2['pct']:.1f}% ({r2['price_str']}) · {r2['rr']:.1f}R Mid-Range Supply Pivot",
-            f"R2 at plus {r2['pct']:.1f} percent, {r2['price_str']}. Key {r2['rr']:.1f} R mid-range supply and breakout pivot.",
+            f"R2 · +{r2['pct']:.1f}% ({r2['price_str']}) · {r2['rr']:.1f}R Mid-Range Supply Pivot",
+            f"Level R2 at plus {r2['pct']:.1f} percent, {_fmt_price_spoken(r2['price'])}. Key {r2['rr']:.1f} times risk supply and breakout pivot.",
             f"15M · {r2['rr']:.1f}R Key Supply & Breakout Pivot",
         ),
         (
-            f"R3 Resistance · +{r3['pct']:.1f}% ({r3['price_str']}) · {r3['rr']:.1f}R 4H Upper Swing Resistance",
-            f"R3 at plus {r3['pct']:.1f} percent, {r3['price_str']}. The {r3['rr']:.1f} R 4-hour upper swing resistance.",
+            f"R3 · +{r3['pct']:.1f}% ({r3['price_str']}) · {r3['rr']:.1f}R 4H Upper Swing Resistance",
+            f"Level R3 at plus {r3['pct']:.1f} percent, {_fmt_price_spoken(r3['price'])}. The {r3['rr']:.1f} times risk 4-hour upper swing resistance.",
             f"15M · {r3['rr']:.1f}R 4H Upper Swing Zone",
         ),
         (
-            f"4H Macro Switch · R4 +{r4['pct']:.1f}% ({r4['price_str']}) · {r4['rr']:.1f}R Daily Supply Ceiling",
-            f"Switching to 4-hour macro. R4 at plus {r4['pct']:.1f} percent, {r4['price_str']}, the {r4['rr']:.1f} R daily supply ceiling.",
+            f"4H Macro · R4 +{r4['pct']:.1f}% ({r4['price_str']}) · {r4['rr']:.1f}R Daily Supply Ceiling",
+            f"Switching to 4-hour macro. Level R4 at plus {r4['pct']:.1f} percent, {_fmt_price_spoken(r4['price'])}, the {r4['rr']:.1f} times risk daily supply ceiling.",
             f"4H MACRO · {r4['rr']:.1f}R Daily Supply Ceiling",
         ),
         (
-            f"1D Macro Switch · R5 +{r5['pct']:.1f}% ({r5['price_str']}) · {r5['rr']:.1f}R Weekly Structural Band",
-            f"Expanding to daily macro. R5 at plus {r5['pct']:.1f} percent, {r5['price_str']}, the {r5['rr']:.1f} R weekly structural band.",
+            f"1D Macro · R5 +{r5['pct']:.1f}% ({r5['price_str']}) · {r5['rr']:.1f}R Weekly Structural Band",
+            f"Expanding to daily macro. Level R5 at plus {r5['pct']:.1f} percent, {_fmt_price_spoken(r5['price'])}, the {r5['rr']:.1f} times risk weekly structural band.",
             f"1D MACRO · {r5['rr']:.1f}R Weekly Structural Band",
         ),
     ]
@@ -556,7 +578,7 @@ def build_stage1_copy_segments(payload: Dict[str, Any]) -> Tuple[List[Dict[str, 
         {
             "key": "zone",
             "sub_en": f"Scan Locked {entry_str} · Invalidation Floor {inv_str} (-{risk_pct:.1f}%)",
-            "tts_en": f"Scan locked at {entry_str}. Strategy Invalidation floor fixed at {inv_str}. Mapping resistance now.",
+            "tts_en": f"Scan locked at {entry_spoken}. Strategy invalidation floor fixed at {inv_spoken}. Mapping resistance levels now.",
         },
     ]
 
@@ -574,17 +596,17 @@ def build_stage1_copy_segments(payload: Dict[str, Any]) -> Tuple[List[Dict[str, 
         {
             "key": "summary",
             "sub_en": f"R1–R5 Resistance Map · {entry_str} → {r5['price_str']} (+{r5['pct']:.1f}%)",
-            "tts_en": f"Full R1 to R5 map for {base}, reaching plus {r5['pct']:.1f} percent from scan reference.",
+            "tts_en": f"Complete resistance map from R1 through R5 for {base}, reaching plus {r5['pct']:.1f} percent from scan reference.",
         },
         {
             "key": "teaser",
-            "sub_en": "Exact scanner criteria revealed in our upcoming peak recap video! Subscribe & hit the bell!",
-            "tts_en": f"Exact scanner criteria for {base} drop in our upcoming peak recap. Subscribe and hit the bell!",
+            "sub_en": "Exact scanner criteria drop in our upcoming peak recap! Subscribe & hit the bell!",
+            "tts_en": f"Exact scanner criteria for {base} drop in our upcoming peak recap video. Subscribe and hit the bell!",
         },
         {
             "key": "exit",
-            "sub_en": "Free Telegram: @bcs_scn_247 · Tap Profile Bio Link (NFA)",
-            "tts_en": "Free delayed feed in our Telegram bio link. Bullish Coin Scanner.",
+            "sub_en": "Free Telegram @bcs_scn_247 · Full Delayed Feed & Live Access Guide (Bio Link)",
+            "tts_en": "Join our free Telegram via the profile bio link for the full delayed feed and real-time access guide. Bullish Coin Scanner.",
         },
     ])
 
@@ -597,7 +619,7 @@ def build_stage1_copy_segments(payload: Dict[str, Any]) -> Tuple[List[Dict[str, 
 
 def _estimate_tts_sec_1_2x(text: str) -> float:
     words = len(re.findall(r"\S+", str(text or "")))
-    return max(2.2, round(words / 3.35 + 0.35, 2))
+    return max(2.0, round(words / 3.55 + 0.25, 2))
 
 
 def plan_stage1_timeline(
@@ -647,11 +669,11 @@ def plan_stage1_timeline(
             cursor = t1
         elif key.startswith("tp"):
             tier = int(seg["tier"])
-            gap = 0.28 if tier in (4, 5) else 0.16
+            gap = 0.24 if tier in (4, 5) else 0.14
             draw_start = round(cursor + gap, 2)
             arrived_at = round(draw_start + SHORTS_ARROW_DRAW_SEC, 2)
-            # Launch narration mid-climb so the rocket chime lands cleanly right on the level!
-            t0 = round(draw_start + SHORTS_ARROW_DRAW_SEC * 0.45, 2)
+            # Trigger narration right as rocket locks onto level so chime + subtitle + unlock align cleanly
+            t0 = round(arrived_at - 0.10, 2)
             t1 = round(max(arrived_at + 0.40, t0 + dur), 2)
             tp_timings[tier] = {
                 "drawStart": draw_start,
@@ -659,9 +681,9 @@ def plan_stage1_timeline(
                 "voiceEnd": t1,
             }
             if tier in (4, 5):
-                sfx_schedule.append({"key": "whoosh", "at": round(draw_start - 0.10, 2), "vol": 0.32})
+                sfx_schedule.append({"key": "whoosh", "at": round(draw_start - 0.10, 2), "vol": 0.30})
             sfx_key = "tp1" if tier == 1 else ("tp2" if tier in (2, 4) else "tp3")
-            sfx_schedule.append({"key": sfx_key, "at": round(arrived_at - 0.04, 2), "vol": 0.44})
+            sfx_schedule.append({"key": sfx_key, "at": round(arrived_at - 0.04, 2), "vol": 0.42})
             cursor = t1
         elif key == "summary":
             t0 = round(cursor + 0.28, 2)
@@ -801,9 +823,9 @@ def _build_tf_bundle(
         raise ValueError(f"Insufficient candles for {tf_key}: {len(candles) if candles else 0}")
 
     step_s = max(60, int(candles[-1]["time"]) - int(candles[-2]["time"]))
-    left_pad = max(6, int(round(len(candles) * 0.105)))
-    # Right whitespace reserves crisp runway for the vertical rocket arrow between last candle & right pills
-    right_pad = max(14, int(round(len(candles) * 0.22)))
+    left_pad = max(6, int(round(len(candles) * 0.095)))
+    # Slim golden rocket needs minimal right runway -> wider, bolder candles on mobile!
+    right_pad = max(10, int(round(len(candles) * 0.135)))
     ws_head = [{"time": int(candles[0]["time"]) - step_s * i} for i in range(left_pad, 0, -1)]
     ws_tail = [{"time": int(candles[-1]["time"]) + step_s * i} for i in range(1, right_pad + 1)]
 
@@ -921,11 +943,23 @@ def build_stage1_shorts_html(
 
     r_strip_html = "".join(
         f'<div class="rchip rchip-locked" id="rchip-{lv["tier"]}">'
-        f'<div class="rchip-k">{lv["label"]}</div>'
-        f'<div class="rchip-v" id="rchip-v-{lv["tier"]}">🔒</div>'
+        f'<div class="rchip-top"><span class="rchip-k">{lv["label"]}</span><span class="rchip-v" id="rchip-v-{lv["tier"]}">🔒</span></div>'
         f'<div class="rchip-p" id="rchip-p-{lv["tier"]}">•••</div>'
         f'</div>'
         for lv in levels
+    )
+
+    tg_svg_brand = (
+        '<svg class="tg-ico-sm" viewBox="0 0 24 24" aria-hidden="true">'
+        '<circle cx="12" cy="12" r="12" fill="#2AABEE"/>'
+        '<path fill="#FFFFFF" d="M17.9 6.8L15.6 17.6c-.17.77-.63.96-1.28.6l-3.54-2.61-1.71 1.64c-.19.19-.35.35-.72.35l.25-3.61 6.57-5.94c.29-.25-.06-.4-.44-.15L6.61 13l-3.5-1.09c-.76-.24-.78-.76.16-1.13l13.68-5.27c.63-.23 1.19.15.95 1.29z"/>'
+        '</svg>'
+    )
+    tg_svg_cta = (
+        '<svg class="tg-ico-cta" viewBox="0 0 24 24" aria-hidden="true">'
+        '<circle cx="12" cy="12" r="12" fill="#0A101E"/>'
+        '<path fill="#2AABEE" d="M17.9 6.8L15.6 17.6c-.17.77-.63.96-1.28.6l-3.54-2.61-1.71 1.64c-.19.19-.35.35-.72.35l.25-3.61 6.57-5.94c.29-.25-.06-.4-.44-.15L6.61 13l-3.5-1.09c-.76-.24-.78-.76.16-1.13l13.68-5.27c.63-.23 1.19.15.95 1.29z"/>'
+        '</svg>'
     )
 
     ctx_html = "".join(
@@ -974,15 +1008,15 @@ def build_stage1_shorts_html(
     font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; overflow: hidden;
     -webkit-font-smoothing: antialiased;
   }}
-  .frame-shell {{ width: {SHORTS_W}px; height: {SHORTS_H}px; padding: 10px; background: #0A101E; display: flex; }}
+  .frame-shell {{ width: {SHORTS_W}px; height: {SHORTS_H}px; padding: 3px; background: #0A101E; display: flex; }}
   .frame-ring {{
-    width: 100%; height: 100%; padding: 12px; border-radius: 38px; display: flex;
+    width: 100%; height: 100%; padding: 8px; border-radius: 30px; display: flex;
     background: linear-gradient(145deg, #FEF9C3 0%, #FBBF24 22%, #F59E0B 48%, #FEF08A 74%, #D97706 100%);
-    box-shadow: 0 0 30px rgba(251,191,36,0.56);
+    box-shadow: 0 0 26px rgba(251,191,36,0.56);
   }}
   .canvas {{
-    width: 100%; height: 100%; border-radius: 26px; padding: 28px 16px 172px 16px;
-    display: flex; flex-direction: column; gap: 11px; position: relative; overflow: hidden;
+    width: 100%; height: 100%; border-radius: 22px; padding: 20px 8px 164px 8px;
+    display: flex; flex-direction: column; gap: 9px; position: relative; overflow: hidden;
     background:
       radial-gradient(ellipse 680px 380px at 80% 4%, rgba(251,191,36,0.24), transparent 72%),
       radial-gradient(ellipse 520px 280px at 14% 8%, rgba(56,189,248,0.12), transparent 72%),
@@ -994,72 +1028,72 @@ def build_stage1_shorts_html(
   /* Top Stage & Progress Bar */
   .shorts-top {{ display: flex; align-items: center; justify-content: space-between; padding: 0 4px; flex-shrink: 0; }}
   .shorts-tag {{
-    font-family: 'JetBrains Mono', monospace; font-size: 16px; font-weight: 800; letter-spacing: 0.7px;
+    font-family: 'JetBrains Mono', monospace; font-size: 17.5px; font-weight: 800; letter-spacing: 0.6px;
     padding: 6px 14px; border-radius: 999px; color: #FEF08A;
-    background: rgba(251,191,36,0.18); border: 1.5px solid rgba(251,191,36,0.58);
+    background: rgba(251,191,36,0.18); border: 1.6px solid rgba(251,191,36,0.62);
   }}
   .shorts-tag-macro {{
-    color: #7CFFD0; background: rgba(34,229,155,0.22); border-color: rgba(77,245,181,0.75);
+    color: #FEF9C3; background: rgba(251,191,36,0.28); border-color: #FDE047;
   }}
-  .top-right {{ display: flex; align-items: center; gap: 10px; }}
+  .top-right {{ display: flex; align-items: center; gap: 8px; }}
   .tf-pills {{ display: flex; gap: 6px; }}
   .tfp {{
-    font-family: 'JetBrains Mono', monospace; font-size: 15px; font-weight: 800;
-    padding: 5px 11px; border-radius: 999px; color: #94A3B8;
-    background: rgba(15,23,42,0.82); border: 1.3px solid rgba(148,163,184,0.32);
+    font-family: 'JetBrains Mono', monospace; font-size: 16.5px; font-weight: 800;
+    padding: 5px 12px; border-radius: 999px; color: #94A3B8;
+    background: rgba(15,23,42,0.84); border: 1.4px solid rgba(148,163,184,0.34);
   }}
   .tfp-on {{ color: #070A10; background: #FBBF24; border-color: #FEF08A; }}
-  .tfp-macro {{ color: #03140D; background: #22E59B; border-color: #86F8CB; }}
+  .tfp-macro {{ color: #070A10; background: linear-gradient(180deg, #FEF08A 0%, #FBBF24 100%); border-color: #FFFBEB; box-shadow: 0 0 14px rgba(251,191,36,0.55); }}
   .clock-pill {{
-    font-family: 'JetBrains Mono', monospace; font-size: 15px; font-weight: 800;
-    color: #CBD5E1; background: rgba(15,23,42,0.84); border: 1.3px solid rgba(148,163,184,0.32);
-    padding: 5px 11px; border-radius: 999px;
+    font-family: 'JetBrains Mono', monospace; font-size: 16.5px; font-weight: 800;
+    color: #E2E8F0; background: rgba(15,23,42,0.86); border: 1.4px solid rgba(148,163,184,0.36);
+    padding: 5px 12px; border-radius: 999px;
   }}
 
   /* Coin Header */
   .header {{ height: 92px; display: flex; align-items: center; justify-content: space-between; padding: 0 4px; flex-shrink: 0; }}
-  .h-left {{ display: flex; align-items: center; gap: 15px; }}
+  .h-left {{ display: flex; align-items: center; gap: 14px; }}
   .coin-icon-wrap {{
-    width: 76px; height: 76px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    width: 78px; height: 78px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
     font-weight: 800; flex-shrink: 0; border: 2.8px solid #FBBF24; color: #FEF08A; font-size: {icon_fs};
     background: radial-gradient(circle at 32% 24%, #1B3B5F, #0F172A);
     box-shadow: 0 0 0 4px rgba(251,191,36,0.18), 0 8px 20px rgba(0,0,0,0.45);
   }}
-  .ticker-main {{ font-size: 56px; font-weight: 800; letter-spacing: -1.2px; line-height: 0.96; color: #FFFFFF; }}
-  .ticker-sub {{ font-family: 'JetBrains Mono', monospace; font-size: 18.5px; font-weight: 700; color: #E2E8F0; margin-top: 5px; }}
+  .ticker-main {{ font-size: 64px; font-weight: 800; letter-spacing: -1.4px; line-height: 0.94; color: #FFFFFF; }}
+  .ticker-sub {{ font-family: 'JetBrains Mono', monospace; font-size: 21px; font-weight: 700; color: #E2E8F0; margin-top: 4px; }}
   .status-pill {{
-    padding: 13px 22px; border-radius: 999px; font-size: 19px; font-weight: 800; letter-spacing: 0.7px;
+    padding: 14px 24px; border-radius: 999px; font-size: 21.5px; font-weight: 800; letter-spacing: 0.6px;
     text-transform: uppercase; white-space: nowrap;
     background: linear-gradient(180deg, #FEF08A 0%, #FBBF24 52%, #E5940A 100%);
-    color: #070A10; box-shadow: 0 0 28px rgba(251,191,36,0.48);
+    color: #070A10; box-shadow: 0 0 28px rgba(251,191,36,0.52);
   }}
-  .status-pill-em {{
-    background: linear-gradient(180deg, #86F8CB 0%, #22E59B 52%, #10B981 100%);
-    color: #03140D; box-shadow: 0 0 28px rgba(34,229,155,0.52);
+  .status-pill-bright {{
+    background: linear-gradient(180deg, #FFFBEB 0%, #FDE047 50%, #F59E0B 100%);
+    color: #070A10; box-shadow: 0 0 34px rgba(253,224,71,0.68);
   }}
 
-  /* Tall 9:16 Hero Chart Panel */
+  /* Tall 9:16 Hero Chart Panel (maximised width & height) */
   .chart-panel {{
-    flex: 1; min-height: 820px; background: linear-gradient(180deg, #152138 0%, #131D31 100%);
-    border: 1.8px solid rgba(148,163,184,0.34); border-radius: 20px;
+    flex: 1; min-height: 860px; background: linear-gradient(180deg, #152138 0%, #131D31 100%);
+    border: 1.8px solid rgba(148,163,184,0.34); border-radius: 18px;
     display: flex; flex-direction: column; overflow: hidden; position: relative;
     box-shadow: 0 14px 38px rgba(0,0,0,0.44), inset 0 1px 0 rgba(255,255,255,0.14);
   }}
   .chart-topbar {{
-    height: 46px; padding: 6px 14px 0 14px; display: flex; align-items: center; justify-content: space-between;
-    font-family: 'JetBrains Mono', monospace; font-size: 15.5px; font-weight: 700; flex-shrink: 0;
+    height: 48px; padding: 6px 12px 0 12px; display: flex; align-items: center; justify-content: space-between;
+    font-family: 'JetBrains Mono', monospace; font-size: 16.5px; font-weight: 700; flex-shrink: 0;
   }}
-  .tb-left {{ display: flex; align-items: center; gap: 10px; color: #E2E8F0; }}
-  .tb-sym {{ color: #FFFFFF; font-weight: 800; font-size: 16.5px; }}
-  .tb-ohlc {{ display: flex; gap: 7px; font-size: 14.5px; color: #CBD5E1; }}
+  .tb-left {{ display: flex; align-items: center; gap: 9px; color: #E2E8F0; }}
+  .tb-sym {{ color: #FFFFFF; font-weight: 800; font-size: 18px; }}
+  .tb-ohlc {{ display: flex; gap: 6px; font-size: 15.5px; color: #CBD5E1; }}
   .ohlc-up {{ color: #4DF5B5; font-weight: 800; }}
   .ohlc-dn {{ color: #FF8590; font-weight: 800; }}
-  .tb-ema {{ display: inline-flex; align-items: center; gap: 5px; color: #F1F5F9; font-size: 14.5px; font-weight: 800; }}
+  .tb-ema {{ display: inline-flex; align-items: center; gap: 4px; color: #F1F5F9; font-size: 15.5px; font-weight: 800; }}
   .tb-ema9-dash {{ display: inline-block; width: 11px; height: 3px; background: #38BDF8; border-radius: 1.5px; }}
   .tb-ema20-dash {{ display: inline-block; width: 12px; height: 3px; background: #FBBF24; border-radius: 1.5px; }}
   .tb-scan {{
-    color: #FEF08A; background: rgba(251,191,36,0.18); border: 1.5px solid rgba(251,191,36,0.58);
-    padding: 4px 11px; border-radius: 8px; font-size: 14.5px; font-weight: 800; white-space: nowrap;
+    color: #FEF08A; background: rgba(251,191,36,0.20); border: 1.5px solid rgba(251,191,36,0.62);
+    padding: 4px 11px; border-radius: 8px; font-size: 15.5px; font-weight: 800; white-space: nowrap;
   }}
   #chart-stage {{ flex: 1; width: 100%; position: relative; overflow: hidden; }}
   #chart-el {{ width: 100%; height: 100%; position: relative; }}
@@ -1067,159 +1101,172 @@ def build_stage1_shorts_html(
   #rocket-svg {{ position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 24; overflow: visible; }}
 
   .chart-status-pill {{
-    position: absolute; left: 14px; top: 10px; z-index: 28; height: 38px; padding: 0 15px; border-radius: 999px;
-    display: inline-flex; align-items: center; gap: 9px; font-size: 17.5px; font-weight: 800; letter-spacing: 0.6px;
-    background: rgba(14,22,38,0.92); border: 1.7px solid rgba(251,191,36,0.74); color: #FEF08A;
+    position: absolute; left: 12px; top: 10px; z-index: 28; height: 40px; padding: 0 16px; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 9px; font-size: 19px; font-weight: 800; letter-spacing: 0.5px;
+    background: rgba(14,22,38,0.92); border: 1.8px solid rgba(251,191,36,0.78); color: #FEF08A;
   }}
   .csp-dot {{ width: 10px; height: 10px; border-radius: 50%; background: #FBBF24; box-shadow: 0 0 12px rgba(251,191,36,0.95); }}
-  .csp-emerald {{ background: rgba(8,30,26,0.94); border-color: rgba(77,245,181,0.78); color: #7CFFD0; }}
-  .csp-emerald .csp-dot {{ background: #22E59B; box-shadow: 0 0 12px rgba(34,229,155,0.95); }}
+  .csp-macro {{ background: rgba(34,25,10,0.94); border-color: #FDE047; color: #FFFBEB; }}
+  .csp-macro .csp-dot {{ background: #FEF08A; box-shadow: 0 0 14px rgba(253,224,71,0.98); }}
 
   /* Profile Spec Overlay Card (visible cleanly during profile segment only) */
   .profile-toast {{
-    position: absolute; left: 16px; top: 58px; z-index: 27;
+    position: absolute; left: 14px; top: 60px; z-index: 27;
     display: flex; gap: 8px; opacity: 0; pointer-events: none;
   }}
   .pt-chip {{
-    font-family: 'JetBrains Mono', monospace; font-size: 15px; font-weight: 800;
-    padding: 6px 12px; border-radius: 10px; color: #F8FAFC;
-    background: rgba(11,18,34,0.92); border: 1.5px solid rgba(56,189,248,0.55);
+    font-family: 'JetBrains Mono', monospace; font-size: 17px; font-weight: 800;
+    padding: 7px 13px; border-radius: 10px; color: #F8FAFC;
+    background: rgba(11,18,34,0.94); border: 1.6px solid rgba(56,189,248,0.60);
   }}
-  .pt-chip b {{ color: #7DD3FC; margin-right: 4px; }}
+  .pt-chip b {{ color: #7DD3FC; margin-right: 5px; }}
 
-  /* Left Rail & Right Axis Custom Overlays */
-  .left-rail-mask {{ position: absolute; left: 0; top: 0; bottom: 31px; background: linear-gradient(90deg, #131D31 0%, #131D31 84%, rgba(19,29,49,0) 100%); z-index: 12; }}
+  /* Left Rail & Right Axis Custom Overlays (XL Mobile Legibility) */
+  .left-rail-mask {{ position: absolute; left: 0; top: 0; bottom: 31px; background: linear-gradient(90deg, #131D31 0%, #131D31 86%, rgba(19,29,49,0) 100%); z-index: 12; }}
   .vol-divider {{ position: absolute; height: 1px; background: linear-gradient(90deg, rgba(148,163,184,0.10), rgba(148,163,184,0.24) 50%, rgba(148,163,184,0.10)); z-index: 14; }}
-  .vol-tag {{ position: absolute; font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 800; color: #CBD5E1; z-index: 18; }}
-  .left-lvl {{ position: absolute; left: 6px; transform: translateY(-50%); text-align: right; z-index: 18; line-height: 1.02; }}
-  .left-lvl-title {{ font-size: 19px; font-weight: 800; white-space: nowrap; }}
-  .left-lvl-pct {{ font-family: 'JetBrains Mono', monospace; font-size: 15.5px; font-weight: 800; margin-top: 2px; }}
+  .vol-tag {{ position: absolute; font-family: 'JetBrains Mono', monospace; font-size: 15.5px; font-weight: 800; color: #CBD5E1; z-index: 18; }}
+  .left-lvl {{ position: absolute; left: 4px; transform: translateY(-50%); text-align: right; z-index: 18; line-height: 1.00; }}
+  .left-lvl-title {{ font-size: 23px; font-weight: 800; white-space: nowrap; }}
+  .left-lvl-pct {{ font-family: 'JetBrains Mono', monospace; font-size: 18px; font-weight: 800; margin-top: 2px; }}
   .ll-gold .left-lvl-title {{ color: #FDE047; }} .ll-gold .left-lvl-pct {{ color: #FCD34D; }}
-  .ll-emerald .left-lvl-title {{ color: #4DF5B5; }} .ll-emerald .left-lvl-pct {{ color: #7CFFD0; }}
+  .ll-gold-bright .left-lvl-title {{ color: #FFFBEB; }} .ll-gold-bright .left-lvl-pct {{ color: #FEF08A; }}
   .ll-white .left-lvl-title {{ color: #FFFFFF; }}
   .ll-red .left-lvl-title {{ color: #FF8590; }} .ll-red .left-lvl-pct {{ color: #FF8590; }}
 
   .rp-pill {{
-    position: absolute; transform: translateY(-50%); height: 34px; border-radius: 8px;
+    position: absolute; transform: translateY(-50%); height: 40px; border-radius: 9px;
     display: flex; align-items: center; justify-content: center;
     font-family: 'JetBrains Mono', monospace; font-weight: 800; z-index: 25; white-space: nowrap;
   }}
-  .rp-gold {{ background: linear-gradient(180deg, #FEF08A 0%, #FBBF24 100%); color: #070A10; box-shadow: 0 3px 12px rgba(251,191,36,0.42); }}
-  .rp-gold-soft {{ background: rgba(251,191,36,0.26); border: 1.5px solid rgba(251,191,36,0.80); color: #FEF08A; }}
-  .rp-emerald {{ background: linear-gradient(180deg, #6FF7C5 0%, #22E59B 100%); color: #03140D; box-shadow: 0 3px 14px rgba(34,229,155,0.46); }}
+  .rp-gold {{ background: linear-gradient(180deg, #FEF08A 0%, #FBBF24 100%); color: #070A10; box-shadow: 0 3px 14px rgba(251,191,36,0.48); }}
+  .rp-gold-bright {{ background: linear-gradient(180deg, #FFFBEB 0%, #FDE047 52%, #F59E0B 100%); color: #070A10; box-shadow: 0 3px 18px rgba(253,224,71,0.58); }}
+  .rp-gold-soft {{ background: rgba(251,191,36,0.28); border: 1.6px solid rgba(251,191,36,0.85); color: #FEF08A; }}
   .rp-white {{ background: linear-gradient(180deg, #FFFFFF 0%, #E2E8F0 100%); color: #070A10; }}
   .rp-red {{ background: linear-gradient(180deg, #FF6B78 0%, #EF4444 100%); color: #FFFFFF; }}
 
   .scan-ref-box {{
     position: absolute; background: linear-gradient(180deg, rgba(251,191,36,0.22) 0%, rgba(251,191,36,0.08) 100%);
-    border: 1.9px solid rgba(251,191,36,0.92); border-radius: 8px; z-index: 15;
-    box-shadow: 0 0 22px rgba(251,191,36,0.26);
+    border: 2px solid rgba(251,191,36,0.92); border-radius: 8px; z-index: 15;
+    box-shadow: 0 0 22px rgba(251,191,36,0.28);
   }}
   .scan-ref-box-lbl {{
-    position: absolute; left: 50%; top: -28px; transform: translateX(-50%);
-    font-size: 16px; font-weight: 800; color: #FEF08A; white-space: nowrap;
+    position: absolute; left: 50%; top: -30px; transform: translateX(-50%);
+    font-size: 18px; font-weight: 800; color: #FEF08A; white-space: nowrap;
   }}
   .scan-time-tick {{ position: absolute; bottom: 29px; width: 2px; height: 7px; background: #FBBF24; transform: translateX(-50%); z-index: 28; }}
   .scan-time-pill {{
-    position: absolute; bottom: 2px; transform: translateX(-50%); height: 27px; padding: 0 13px; border-radius: 7px;
-    background: rgba(251,191,36,0.22); border: 1.5px solid rgba(251,191,36,0.74); color: #FEF08A;
-    font-family: 'JetBrains Mono', monospace; font-size: 15.5px; font-weight: 800;
+    position: absolute; bottom: 2px; transform: translateX(-50%); height: 28px; padding: 0 14px; border-radius: 7px;
+    background: rgba(251,191,36,0.24); border: 1.5px solid rgba(251,191,36,0.78); color: #FEF08A;
+    font-family: 'JetBrains Mono', monospace; font-size: 17px; font-weight: 800;
     display: flex; align-items: center; white-space: nowrap; z-index: 28;
   }}
   .rocket-callout {{
-    position: absolute; z-index: 27; border-radius: 10px; padding: 6px 12px;
-    font-family: 'JetBrains Mono', monospace; font-size: 17px; font-weight: 800; white-space: nowrap;
-    background: rgba(11,30,26,0.94); border: 1.8px solid #4DF5B5; color: #7CFFD0;
-    box-shadow: 0 4px 18px rgba(34,229,155,0.40); transform: translateY(-50%);
+    position: absolute; z-index: 27; border-radius: 11px; padding: 7px 14px;
+    font-family: 'JetBrains Mono', monospace; font-size: 21px; font-weight: 800; white-space: nowrap;
+    background: rgba(36,27,11,0.96); border: 2px solid #FBBF24; color: #FEF08A;
+    box-shadow: 0 6px 24px rgba(251,191,36,0.52); transform: translateY(-50%);
   }}
-  .rocket-callout-gold {{
-    background: rgba(34,26,12,0.95); border-color: #FBBF24; color: #FEF08A;
-    box-shadow: 0 4px 20px rgba(251,191,36,0.44);
+  .rocket-callout-bright {{
+    background: linear-gradient(180deg, rgba(52,38,14,0.97) 0%, rgba(28,20,8,0.98) 100%);
+    border-color: #FEF08A; color: #FFFBEB; box-shadow: 0 6px 28px rgba(253,224,71,0.62);
   }}
 
-  /* Full R1-R5 5-Tier Progress Strip */
-  .r-strip {{ display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; flex-shrink: 0; }}
+  /* Slimmer, Higher-Contrast R1-R5 5-Tier Strip (~64px tall, XL readable numbers!) */
+  .r-strip {{ display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; flex-shrink: 0; }}
   .rchip {{
-    border-radius: 12px; padding: 8px 6px; text-align: center;
+    border-radius: 11px; padding: 6px 4px; text-align: center;
     font-family: 'JetBrains Mono', monospace;
   }}
+  .rchip-top {{ display: flex; align-items: baseline; justify-content: center; gap: 5px; line-height: 1.1; }}
   .rchip-locked {{
-    background: rgba(15,23,42,0.82); border: 1.5px solid rgba(148,163,184,0.26);
+    background: rgba(15,23,42,0.84); border: 1.5px solid rgba(148,163,184,0.28);
   }}
-  .rchip-locked .rchip-k {{ font-size: 15.5px; font-weight: 800; color: #94A3B8; }}
-  .rchip-locked .rchip-v {{ font-size: 19px; font-weight: 800; color: #64748B; margin-top: 2px; }}
-  .rchip-locked .rchip-p {{ font-size: 13.5px; font-weight: 700; color: #475569; margin-top: 1px; }}
+  .rchip-locked .rchip-k {{ font-size: 17px; font-weight: 800; color: #94A3B8; }}
+  .rchip-locked .rchip-v {{ font-size: 17px; font-weight: 800; color: #64748B; }}
+  .rchip-locked .rchip-p {{ font-size: 14.5px; font-weight: 700; color: #475569; margin-top: 3px; }}
 
   .rchip-open {{
     background: linear-gradient(180deg, #1B2844 0%, #141F35 100%);
-    border: 1.7px solid rgba(251,191,36,0.58);
+    border: 1.7px solid rgba(251,191,36,0.62);
   }}
-  .rchip-open .rchip-k {{ font-size: 15.5px; font-weight: 800; color: #E2E8F0; }}
-  .rchip-open .rchip-v {{ font-size: 21px; font-weight: 800; color: #FEF08A; margin-top: 2px; }}
-  .rchip-open .rchip-p {{ font-size: 14px; font-weight: 700; color: #CBD5E1; margin-top: 1px; }}
+  .rchip-open .rchip-k {{ font-size: 16.5px; font-weight: 800; color: #E2E8F0; }}
+  .rchip-open .rchip-v {{ font-size: 21.5px; font-weight: 800; color: #FEF08A; }}
+  .rchip-open .rchip-p {{ font-size: 16px; font-weight: 700; color: #E2E8F0; margin-top: 2px; }}
 
   .rchip-active {{
-    background: linear-gradient(180deg, rgba(251,191,36,0.34) 0%, #1F2B46 100%);
-    border: 2.2px solid #FBBF24; box-shadow: 0 0 22px rgba(251,191,36,0.40);
+    background: linear-gradient(180deg, rgba(251,191,36,0.36) 0%, #1F2B46 100%);
+    border: 2.2px solid #FBBF24; box-shadow: 0 0 22px rgba(251,191,36,0.44);
   }}
-  .rchip-active .rchip-k {{ font-size: 15.5px; font-weight: 800; color: #FFFFFF; }}
-  .rchip-active .rchip-v {{ font-size: 21.5px; font-weight: 800; color: #FEF08A; margin-top: 2px; }}
-  .rchip-active .rchip-p {{ font-size: 14px; font-weight: 800; color: #F8FAFC; margin-top: 1px; }}
+  .rchip-active .rchip-k {{ font-size: 16.5px; font-weight: 800; color: #FFFFFF; }}
+  .rchip-active .rchip-v {{ font-size: 22.5px; font-weight: 800; color: #FFFBEB; }}
+  .rchip-active .rchip-p {{ font-size: 16.5px; font-weight: 800; color: #FFFFFF; margin-top: 2px; }}
 
-  /* Enlarged Brand Bar + 4 Context Badges */
+  /* Enlarged Brand Bar + Telegram Logo & Handle Right of BULL SCANNER + 4 Context Badges */
   .brand-bar {{
-    height: 122px; background: linear-gradient(180deg, #1B2945 0%, #131D31 100%);
-    border: 1.8px solid rgba(251,191,36,0.50); border-radius: 16px; padding: 0 16px;
-    display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+    height: 112px; background: linear-gradient(180deg, #1B2945 0%, #131D31 100%);
+    border: 1.8px solid rgba(251,191,36,0.54); border-radius: 15px; padding: 0 12px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0;
   }}
-  .brand-left {{ display: flex; align-items: center; gap: 14px; }}
-  .bull-logo {{ width: 86px; height: 86px; border-radius: 50%; object-fit: cover; filter: drop-shadow(0 0 16px rgba(251,191,36,0.52)); }}
+  .brand-left {{ display: flex; align-items: center; gap: 12px; min-width: 0; }}
+  .bull-logo {{ width: 82px; height: 82px; border-radius: 50%; object-fit: cover; flex-shrink: 0; filter: drop-shadow(0 0 16px rgba(251,191,36,0.54)); }}
+  .brand-info {{ display: flex; flex-direction: column; justify-content: center; gap: 6px; }}
+  .brand-title-row {{ display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; }}
   .brand-name {{
-    font-size: 30px; font-weight: 800;
+    font-size: 28px; font-weight: 800; letter-spacing: -0.3px; white-space: nowrap;
     background: linear-gradient(180deg, #FEF08A 0%, #FBBF24 100%);
     -webkit-background-clip: text; -webkit-text-fill-color: transparent; line-height: 1.05;
   }}
-  .brand-handle {{ font-family: 'JetBrains Mono', monospace; font-size: 20px; font-weight: 700; color: #F1F5F9; margin-top: 4px; }}
-  .ctx-grid {{ display: grid; grid-template-columns: repeat(2, minmax(194px, auto)); gap: 8px 9px; }}
+  .tg-handle-pill {{
+    display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px 5px 7px; border-radius: 999px;
+    background: rgba(42,171,238,0.18); border: 1.6px solid rgba(56,189,248,0.68);
+    font-family: 'JetBrains Mono', monospace; font-size: 18.5px; font-weight: 800; color: #E0F2FE; white-space: nowrap;
+  }}
+  .tg-ico-sm {{ width: 22px; height: 22px; flex-shrink: 0; display: block; }}
+  .brand-handle {{ font-family: 'JetBrains Mono', monospace; font-size: 19px; font-weight: 700; color: #E2E8F0; line-height: 1.05; }}
+
+  .ctx-grid {{ display: grid; grid-template-columns: repeat(2, minmax(180px, auto)); gap: 7px 7px; flex-shrink: 0; }}
   .ctx-pill {{
-    height: 40px; padding: 0 13px; border-radius: 10px; background: rgba(11,18,34,0.92);
-    border: 1.6px solid rgba(148,163,184,0.40); display: inline-flex; align-items: center; gap: 7px;
-    font-family: 'JetBrains Mono', monospace; font-size: 18px; font-weight: 800; white-space: nowrap;
+    height: 41px; padding: 0 11px; border-radius: 10px; background: rgba(11,18,34,0.94);
+    border: 1.6px solid rgba(148,163,184,0.42); display: inline-flex; align-items: center; gap: 6px;
+    font-family: 'JetBrains Mono', monospace; font-size: 19px; font-weight: 800; white-space: nowrap;
   }}
   .ctx-dot {{ width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: #64748B; }}
   .ctx-k {{ color: #CBD5E1; }}
   .ctx-wait .ctx-v {{ color: #94A3B8; }}
-  .ctx-pos {{ border-color: rgba(77,245,181,0.56); }} .ctx-pos .ctx-dot {{ background: #22E59B; }} .ctx-pos .ctx-v {{ color: #4DF5B5; }}
-  .ctx-mid {{ border-color: rgba(251,191,36,0.56); }} .ctx-mid .ctx-dot {{ background: #FBBF24; }} .ctx-mid .ctx-v {{ color: #FDE047; }}
-  .ctx-warn {{ border-color: rgba(255,133,144,0.58); }} .ctx-warn .ctx-dot {{ background: #FF5B69; }} .ctx-warn .ctx-v {{ color: #FF8590; }}
+  .ctx-pos {{ border-color: rgba(77,245,181,0.58); }} .ctx-pos .ctx-dot {{ background: #22E59B; }} .ctx-pos .ctx-v {{ color: #4DF5B5; }}
+  .ctx-mid {{ border-color: rgba(251,191,36,0.58); }} .ctx-mid .ctx-dot {{ background: #FBBF24; }} .ctx-mid .ctx-v {{ color: #FDE047; }}
+  .ctx-warn {{ border-color: rgba(255,133,144,0.60); }} .ctx-warn .ctx-dot {{ background: #FF5B69; }} .ctx-warn .ctx-v {{ color: #FF8590; }}
 
-  /* Bold Center Subtitle Dock + Free Telegram CTA (Above 170px YouTube Safe Zone) */
+  /* Bold Mobile-First Subtitle Dock + Official Telegram CTA (Above 164px YouTube Safe Zone) */
   .sub-box {{
     min-height: 98px; display: flex; align-items: center; justify-content: center;
-    background: rgba(8,14,26,0.96); border: 2px solid rgba(251,191,36,0.74); border-radius: 16px;
-    padding: 13px 18px; text-align: center; font-size: 25px; font-weight: 800; line-height: 1.28; color: #FFFFFF;
+    background: rgba(8,14,26,0.96); border: 2px solid rgba(251,191,36,0.78); border-radius: 15px;
+    padding: 12px 14px; text-align: center; font-size: 28.5px; font-weight: 800; line-height: 1.24; color: #FFFFFF;
     box-shadow: 0 10px 28px rgba(0,0,0,0.48); flex-shrink: 0;
   }}
   .cta-bar {{
-    border-radius: 15px; padding: 14px 18px; text-align: center; font-size: 23.5px; font-weight: 800;
+    border-radius: 14px; padding: 13px 16px; display: flex; align-items: center; justify-content: center; gap: 11px;
+    font-size: 25.5px; font-weight: 800;
     background: linear-gradient(180deg, #FEF08A 0%, #FBBF24 52%, #E5940A 100%);
-    color: #070A10; box-shadow: 0 6px 26px rgba(251,191,36,0.46); flex-shrink: 0;
+    color: #070A10; box-shadow: 0 6px 26px rgba(251,191,36,0.48); flex-shrink: 0;
   }}
+  .tg-ico-cta {{ width: 30px; height: 30px; flex-shrink: 0; display: block; }}
   .cta-pulse {{
-    box-shadow: 0 0 38px rgba(251,191,36,0.88), 0 0 0 3px rgba(254,240,138,0.85);
+    background: linear-gradient(180deg, #FFFBEB 0%, #FDE047 48%, #F59E0B 100%);
+    box-shadow: 0 0 42px rgba(253,224,71,0.92), 0 0 0 3.5px rgba(254,249,195,0.92);
   }}
   .nfa-footer {{
-    position: absolute; left: 22px; right: 22px; bottom: 26px;
-    text-align: center; font-size: 16px; font-weight: 700; color: rgba(148,163,184,0.78);
+    position: absolute; left: 16px; right: 16px; bottom: 24px;
+    text-align: center; font-size: 16.5px; font-weight: 700; color: rgba(148,163,184,0.82);
     letter-spacing: 0.2px;
   }}
   .prog-track {{
-    position: absolute; left: 24px; right: 24px; top: 10px; height: 4px; border-radius: 999px;
+    position: absolute; left: 16px; right: 16px; top: 7px; height: 4px; border-radius: 999px;
     background: rgba(148,163,184,0.22); overflow: hidden;
   }}
   .prog-fill {{
     height: 100%; width: 0%; border-radius: 999px;
-    background: linear-gradient(90deg, #FBBF24, #22E59B);
+    background: linear-gradient(90deg, #F59E0B, #FEF08A);
   }}
 </style>
 </head>
@@ -1273,20 +1320,20 @@ def build_stage1_shorts_html(
       <svg id="rocket-svg" viewBox="0 0 1000 860" preserveAspectRatio="none">
         <defs>
           <linearGradient id="v-shaft-grad" x1="0" y1="1" x2="0" y2="0">
-            <stop offset="0%" stop-color="#059669" stop-opacity="0.96"/>
-            <stop offset="45%" stop-color="#10B981" stop-opacity="1"/>
-            <stop offset="85%" stop-color="#34D399" stop-opacity="1"/>
-            <stop offset="100%" stop-color="#FEF08A" stop-opacity="1"/>
+            <stop offset="0%" stop-color="#B45309" stop-opacity="0.96"/>
+            <stop offset="38%" stop-color="#F59E0B" stop-opacity="1"/>
+            <stop offset="78%" stop-color="#FBBF24" stop-opacity="1"/>
+            <stop offset="100%" stop-color="#FEF9C3" stop-opacity="1"/>
           </linearGradient>
           <linearGradient id="v-head-l" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#FEF9C3"/>
-            <stop offset="55%" stop-color="#34D399"/>
-            <stop offset="100%" stop-color="#059669"/>
+            <stop offset="0%" stop-color="#FFFBEB"/>
+            <stop offset="52%" stop-color="#FDE047"/>
+            <stop offset="100%" stop-color="#D97706"/>
           </linearGradient>
           <linearGradient id="v-head-r" x1="1" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#A7F3D0"/>
-            <stop offset="55%" stop-color="#059669"/>
-            <stop offset="100%" stop-color="#064E3B"/>
+            <stop offset="0%" stop-color="#FEF08A"/>
+            <stop offset="52%" stop-color="#D97706"/>
+            <stop offset="100%" stop-color="#78350F"/>
           </linearGradient>
           <linearGradient id="flame-outer-g" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stop-color="#FF6B00" stop-opacity="0.96"/>
@@ -1303,12 +1350,12 @@ def build_stage1_shorts_html(
             <stop offset="65%" stop-color="#FEF08A" stop-opacity="0.92"/>
             <stop offset="100%" stop-color="#FACC15" stop-opacity="0"/>
           </linearGradient>
-          <filter id="emerald-bloom" x="-80%" y="-20%" width="260%" height="140%">
-            <feGaussianBlur stdDeviation="4.5" result="blur"/>
+          <filter id="gold-bloom" x="-80%" y="-20%" width="260%" height="140%">
+            <feGaussianBlur stdDeviation="4.0" result="blur"/>
             <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
           </filter>
           <filter id="flame-bloom" x="-120%" y="-30%" width="340%" height="220%">
-            <feGaussianBlur stdDeviation="4.0" result="fblur"/>
+            <feGaussianBlur stdDeviation="3.6" result="fblur"/>
             <feMerge><feMergeNode in="fblur"/><feMergeNode in="SourceGraphic"/></feMerge>
           </filter>
         </defs>
@@ -1320,17 +1367,17 @@ def build_stage1_shorts_html(
             <path id="flame-core" fill="url(#flame-core-g)"/>
             <g id="flame-sparks"></g>
           </g>
-          <line id="v-shaft-aura" stroke="rgba(34,229,155,0.26)" stroke-width="28" stroke-linecap="round"/>
-          <rect id="v-shaft-body" rx="5" fill="url(#v-shaft-grad)" stroke="#86F8CB" stroke-width="1.4" filter="url(#emerald-bloom)"/>
-          <rect id="v-shaft-core" rx="2" fill="rgba(254,252,232,0.86)"/>
-          <path id="v-nozzle-wings" fill="#064E3B" stroke="#34D399" stroke-width="1.6" stroke-linejoin="round"/>
-          <path id="v-nozzle" fill="#065F46" stroke="#6EE7B7" stroke-width="1.6" stroke-linejoin="round"/>
-          <rect id="v-nozzle-glow" rx="1.5" fill="#FDE047"/>
+          <line id="v-shaft-aura" stroke="rgba(251,191,36,0.28)" stroke-width="17" stroke-linecap="round"/>
+          <rect id="v-shaft-body" rx="4" fill="url(#v-shaft-grad)" stroke="#FEF08A" stroke-width="1.2" filter="url(#gold-bloom)"/>
+          <rect id="v-shaft-core" rx="1.2" fill="rgba(255,251,235,0.88)"/>
+          <path id="v-nozzle-wings" fill="#451A03" stroke="#FBBF24" stroke-width="1.4" stroke-linejoin="round"/>
+          <path id="v-nozzle" fill="#78350F" stroke="#FEF08A" stroke-width="1.4" stroke-linejoin="round"/>
+          <rect id="v-nozzle-glow" rx="1.2" fill="#FEF08A"/>
           <g id="v-milestones"></g>
-          <ellipse id="v-tip-halo" fill="none" stroke="#FEF08A" stroke-width="2.4" opacity="0"/>
+          <ellipse id="v-tip-halo" fill="none" stroke="#FFFBEB" stroke-width="2.2" opacity="0"/>
           <polygon id="v-head-left" fill="url(#v-head-l)"/>
           <polygon id="v-head-right" fill="url(#v-head-r)"/>
-          <polyline id="v-head-rim" fill="none" stroke="#FEF9C3" stroke-width="2.0" stroke-linejoin="round"/>
+          <polyline id="v-head-rim" fill="none" stroke="#FFFBEB" stroke-width="1.8" stroke-linejoin="round"/>
         </g>
       </svg>
       <div class="chart-status-pill" id="chart-status-pill"><span class="csp-dot"></span><span id="csp-txt">15M LIVE CANDLE SCAN</span></div>
@@ -1347,8 +1394,11 @@ def build_stage1_shorts_html(
   <div class="brand-bar">
     <div class="brand-left">
       <img src="{bull_uri}" class="bull-logo" alt="BULL" />
-      <div>
-        <div class="brand-name">BULL SCANNER</div>
+      <div class="brand-info">
+        <div class="brand-title-row">
+          <span class="brand-name">BULL SCANNER</span>
+          <span class="tg-handle-pill">{tg_svg_brand}@bcs_scn_247</span>
+        </div>
         <div class="brand-handle">@bcs_scn · OFFICIAL</div>
       </div>
     </div>
@@ -1356,7 +1406,7 @@ def build_stage1_shorts_html(
   </div>
 
   <div class="sub-box" id="sub-box">{html.escape(cfg_js["defaultSub"])}</div>
-  <div class="cta-bar" id="cta-bar">Free Telegram: @bcs_scn_247 · Tap Profile Bio Link</div>
+  <div class="cta-bar" id="cta-bar">{tg_svg_cta}<span>Free Telegram @bcs_scn_247 · Tap Profile Bio Link</span></div>
   <div class="nfa-footer">Scanner data output simulation only · Not financial advice (NFA)</div>
 </div>
 </div>
@@ -1390,7 +1440,7 @@ const chart = LightweightCharts.createChart(chartEl, {{
   width: W, height: H,
   layout: {{ background: {{ color: '#131D31' }}, textColor: 'rgba(0,0,0,0)', fontFamily: "'JetBrains Mono', monospace", fontSize: 16, attributionLogo: false }},
   grid: {{ vertLines: {{ color: 'rgba(148,163,184,0.10)' }}, horzLines: {{ color: 'rgba(148,163,184,0.10)' }} }},
-  rightPriceScale: {{ borderColor: 'rgba(148,163,184,0.26)', borderVisible: true, autoScale: true, entireTextOnly: true, ticksVisible: false, minimumWidth: 146, scaleMargins: {{ top: 0.095, bottom: 0.175 }} }},
+  rightPriceScale: {{ borderColor: 'rgba(148,163,184,0.26)', borderVisible: true, autoScale: true, entireTextOnly: true, ticksVisible: false, minimumWidth: 154, scaleMargins: {{ top: 0.095, bottom: 0.175 }} }},
   timeScale: {{ borderColor: 'rgba(148,163,184,0.26)', borderVisible: true, ticksVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 1, barSpacing: 6.2, minBarSpacing: 2 }},
   crosshair: {{ mode: 0 }},
   localization: {{ locale: 'en-US', priceFormatter: fmtP }},
@@ -1490,7 +1540,8 @@ function updateRocketVisual(t, isDetected, drawMax, arrMax, railRight, plotRight
   const volLineY = Math.round(H * 0.825);
   const y0Raw = cS.priceToCoordinate(C.entryPrice);
   const yBase = Math.max(120, Math.min(volLineY - 26, (y0Raw !== null && isFinite(y0Raw)) ? y0Raw : (H * 0.68)));
-  const xAxis = Math.min(plotRight - 44, Math.max(lastCandleX + 54, plotRight - 96));
+  // Slim metallic gold rocket sits snugly next to the last candle for maximum candle width
+  const xAxis = Math.min(plotRight - 26, Math.max(lastCandleX + 34, plotRight - 54));
 
   const ytArr = [];
   for (let k = 1; k <= 5; k++) {{
@@ -1529,12 +1580,12 @@ function updateRocketVisual(t, isDetected, drawMax, arrMax, railRight, plotRight
 
   grp.setAttribute('opacity', '1');
   const totalLen = Math.max(14, yBase - yTip);
-  const headH = Math.min(34, Math.max(18, totalLen * 0.65));
-  const headW = Math.min(20, Math.max(11, totalLen * 0.42));
+  const headH = Math.min(27, Math.max(16, totalLen * 0.58));
+  const headW = Math.min(14, Math.max(9, totalLen * 0.34));
   const notchY = yTip + headH * 0.72;
   const shaftTop = Math.min(yBase - 2, notchY + 2);
   const shaftBot = Math.max(shaftTop, yBase - 4);
-  const shaftW = 13;
+  const shaftW = 8;
 
   const auraEl = document.getElementById('v-shaft-aura');
   auraEl.setAttribute('x1', xAxis.toFixed(1)); auraEl.setAttribute('x2', xAxis.toFixed(1));
@@ -1547,22 +1598,22 @@ function updateRocketVisual(t, isDetected, drawMax, arrMax, railRight, plotRight
   bodyEl.setAttribute('height', Math.max(2, shaftBot - shaftTop).toFixed(1));
 
   const coreEl = document.getElementById('v-shaft-core');
-  coreEl.setAttribute('x', (xAxis - 1.8).toFixed(1));
+  coreEl.setAttribute('x', (xAxis - 1.2).toFixed(1));
   coreEl.setAttribute('y', (shaftTop + 2).toFixed(1));
-  coreEl.setAttribute('width', '3.6');
+  coreEl.setAttribute('width', '2.4');
   coreEl.setAttribute('height', Math.max(1, shaftBot - shaftTop - 2).toFixed(1));
 
-  const wingsD = 'M '+(xAxis-8)+' '+(yBase-12)+' L '+(xAxis-18)+' '+(yBase+2)+' L '+(xAxis-8)+' '+(yBase+2)+' Z '
-               + 'M '+(xAxis+8)+' '+(yBase-12)+' L '+(xAxis+18)+' '+(yBase+2)+' L '+(xAxis+8)+' '+(yBase+2)+' Z';
+  const wingsD = 'M '+(xAxis-5.5)+' '+(yBase-10)+' L '+(xAxis-12.5)+' '+(yBase+2)+' L '+(xAxis-5.5)+' '+(yBase+2)+' Z '
+               + 'M '+(xAxis+5.5)+' '+(yBase-10)+' L '+(xAxis+12.5)+' '+(yBase+2)+' L '+(xAxis+5.5)+' '+(yBase+2)+' Z';
   document.getElementById('v-nozzle-wings').setAttribute('d', wingsD);
-  const nozD = 'M '+(xAxis-8)+' '+(yBase-9)+' L '+(xAxis+8)+' '+(yBase-9)+' L '+(xAxis+12)+' '+(yBase+3)+' L '+(xAxis-12)+' '+(yBase+3)+' Z';
+  const nozD = 'M '+(xAxis-5.5)+' '+(yBase-8)+' L '+(xAxis+5.5)+' '+(yBase-8)+' L '+(xAxis+8.5)+' '+(yBase+3)+' L '+(xAxis-8.5)+' '+(yBase+3)+' Z';
   document.getElementById('v-nozzle').setAttribute('d', nozD);
   const nozGlow = document.getElementById('v-nozzle-glow');
-  nozGlow.setAttribute('x', (xAxis - 9).toFixed(1));
+  nozGlow.setAttribute('x', (xAxis - 6.5).toFixed(1));
   nozGlow.setAttribute('y', (yBase + 1).toFixed(1));
-  nozGlow.setAttribute('width', '18');
-  nozGlow.setAttribute('height', '3');
-  nozGlow.setAttribute('fill', isExtending ? '#FDE047' : '#34D399');
+  nozGlow.setAttribute('width', '13');
+  nozGlow.setAttribute('height', '2.6');
+  nozGlow.setAttribute('fill', isExtending ? '#FFFBEB' : '#FBBF24');
 
   document.getElementById('v-head-left').setAttribute('points',
     xAxis.toFixed(1)+','+yTip.toFixed(1)+' '+(xAxis-headW).toFixed(1)+','+(yTip+headH).toFixed(1)+' '+xAxis.toFixed(1)+','+notchY.toFixed(1));
@@ -1575,26 +1626,26 @@ function updateRocketVisual(t, isDetected, drawMax, arrMax, railRight, plotRight
   if (isExtending) {{
     const pulse = 0.5 + 0.5 * Math.sin(t * 24.0);
     haloEl.setAttribute('cx', xAxis.toFixed(1));
-    haloEl.setAttribute('cy', (yTip + 6).toFixed(1));
-    haloEl.setAttribute('rx', (headW * (0.8 + 0.28 * pulse)).toFixed(1));
-    haloEl.setAttribute('ry', (5 + 3 * pulse).toFixed(1));
-    haloEl.setAttribute('opacity', (0.40 + 0.45 * pulse).toFixed(2));
+    haloEl.setAttribute('cy', (yTip + 5).toFixed(1));
+    haloEl.setAttribute('rx', (headW * (0.85 + 0.28 * pulse)).toFixed(1));
+    haloEl.setAttribute('ry', (4.5 + 2.5 * pulse).toFixed(1));
+    haloEl.setAttribute('opacity', (0.42 + 0.44 * pulse).toFixed(2));
   }} else {{
     haloEl.setAttribute('opacity', '0');
   }}
 
   if (isExtending) {{
     const throttle = (segProg < 0.14) ? (segProg / 0.14) : ((segProg > 0.86) ? Math.max(0.0, (1.0 - segProg) / 0.14) : 1.0);
-    const ny = yBase + 3.5;
-    const maxRoom = Math.max(24, (volLineY - 8) - ny);
-    const fLen = Math.min(maxRoom, (44 + 16 * Math.sin(t * 29.0) + 8 * Math.cos(t * 47.0)) * (0.48 + 0.52 * throttle));
-    const fW = (13.0 + 3.0 * Math.sin(t * 37.0)) * (0.68 + 0.32 * throttle);
-    const sw = 3.8 * Math.sin(t * 23.0);
+    const ny = yBase + 3.0;
+    const maxRoom = Math.max(22, (volLineY - 8) - ny);
+    const fLen = Math.min(maxRoom, (38 + 14 * Math.sin(t * 29.0) + 7 * Math.cos(t * 47.0)) * (0.48 + 0.52 * throttle));
+    const fW = (8.5 + 2.2 * Math.sin(t * 37.0)) * (0.68 + 0.32 * throttle);
+    const sw = 2.8 * Math.sin(t * 23.0);
     document.getElementById('flame-outer').setAttribute('d',
       'M '+(xAxis-fW).toFixed(1)+' '+ny.toFixed(1)
       +' C '+(xAxis-fW*1.12).toFixed(1)+' '+(ny+fLen*0.34).toFixed(1)+', '+(xAxis-fW*0.38+sw).toFixed(1)+' '+(ny+fLen*0.76).toFixed(1)+', '+(xAxis+sw).toFixed(1)+' '+(ny+fLen).toFixed(1)
       +' C '+(xAxis+fW*0.38+sw).toFixed(1)+' '+(ny+fLen*0.76).toFixed(1)+', '+(xAxis+fW*1.12).toFixed(1)+' '+(ny+fLen*0.34).toFixed(1)+', '+(xAxis+fW).toFixed(1)+' '+ny.toFixed(1)+' Z');
-    const mLen = fLen * 0.72, mW = fW * 0.66, swM = 2.6 * Math.cos(t * 34.0);
+    const mLen = fLen * 0.72, mW = fW * 0.66, swM = 2.0 * Math.cos(t * 34.0);
     document.getElementById('flame-mid').setAttribute('d',
       'M '+(xAxis-mW).toFixed(1)+' '+ny.toFixed(1)
       +' C '+(xAxis-mW*1.05).toFixed(1)+' '+(ny+mLen*0.35).toFixed(1)+', '+(xAxis-mW*0.34+swM).toFixed(1)+' '+(ny+mLen*0.78).toFixed(1)+', '+(xAxis+swM).toFixed(1)+' '+(ny+mLen).toFixed(1)
@@ -1605,11 +1656,11 @@ function updateRocketVisual(t, isDetected, drawMax, arrMax, railRight, plotRight
       +' Q '+(xAxis-cW*0.5).toFixed(1)+' '+(ny+cLen*0.65).toFixed(1)+' '+xAxis.toFixed(1)+' '+(ny+cLen).toFixed(1)
       +' Q '+(xAxis+cW*0.5).toFixed(1)+' '+(ny+cLen*0.65).toFixed(1)+' '+(xAxis+cW).toFixed(1)+' '+ny.toFixed(1)+' Z');
     let spHtml = '';
-    for (let s = 0; s < 6; s++) {{
-      const ph = ((t * 2.8 + s * 0.17) % 1.0);
-      const sx = xAxis + Math.sin(s * 2.1 + t * 9.0) * (6 + ph * 11);
-      const sy = ny + 8 + ph * (fLen + 14);
-      const sr = Math.max(1.2, (1 - ph) * 3.0);
+    for (let s = 0; s < 5; s++) {{
+      const ph = ((t * 2.8 + s * 0.19) % 1.0);
+      const sx = xAxis + Math.sin(s * 2.1 + t * 9.0) * (4 + ph * 8);
+      const sy = ny + 7 + ph * (fLen + 12);
+      const sr = Math.max(1.1, (1 - ph) * 2.5);
       spHtml += '<circle cx="'+sx.toFixed(1)+'" cy="'+sy.toFixed(1)+'" r="'+sr.toFixed(1)+'" fill="#FEF08A" opacity="'+(0.95*(1-ph)).toFixed(2)+'"/>';
     }}
     sparksG.innerHTML = spHtml;
@@ -1619,15 +1670,15 @@ function updateRocketVisual(t, isDetected, drawMax, arrMax, railRight, plotRight
     sparksG.innerHTML = '';
   }}
 
-  // Milestone rings & crisp horizontal bridge links to right axis pills
+  // Unified Metallic Gold milestone rings & bridge links to right axis pills
   let msHtml = '';
   let lkHtml = '';
   for (let k = 1; k <= arrMax; k++) {{
     const yk = ytArr[k - 1];
-    const col = (k >= 4) ? '#4DF5B5' : '#FBBF24';
-    lkHtml += '<line x1="'+xAxis.toFixed(1)+'" y1="'+yk.toFixed(1)+'" x2="'+plotRight.toFixed(1)+'" y2="'+yk.toFixed(1)+'" stroke="'+col+'" stroke-width="2.2" stroke-dasharray="6,4" opacity="0.92"/>';
-    msHtml += '<circle cx="'+xAxis.toFixed(1)+'" cy="'+yk.toFixed(1)+'" r="6.5" fill="#0E1526" stroke="'+col+'" stroke-width="2.8"/>';
-    msHtml += '<circle cx="'+xAxis.toFixed(1)+'" cy="'+yk.toFixed(1)+'" r="2.6" fill="#FFFFFF"/>';
+    const col = (k >= 4) ? '#FEF08A' : '#FBBF24';
+    lkHtml += '<line x1="'+xAxis.toFixed(1)+'" y1="'+yk.toFixed(1)+'" x2="'+plotRight.toFixed(1)+'" y2="'+yk.toFixed(1)+'" stroke="'+col+'" stroke-width="2.0" stroke-dasharray="5,4" opacity="0.94"/>';
+    msHtml += '<circle cx="'+xAxis.toFixed(1)+'" cy="'+yk.toFixed(1)+'" r="5.5" fill="#0E1526" stroke="'+col+'" stroke-width="2.5"/>';
+    msHtml += '<circle cx="'+xAxis.toFixed(1)+'" cy="'+yk.toFixed(1)+'" r="2.2" fill="#FFFBEB"/>';
   }}
   linksG.innerHTML = lkHtml;
   msG.innerHTML = msHtml;
@@ -1638,40 +1689,40 @@ function updateRocketVisual(t, isDetected, drawMax, arrMax, railRight, plotRight
 function renderOverlays(t, isDetected, drawMax, arrMax, showBars) {{
   layer.innerHTML = '';
   const ts = chart.timeScale();
-  const firstX = ts.timeToCoordinate(F.candles[0].time) || 100;
-  const railRight = Math.max(92, Math.min(112, firstX - 8));
-  const psW = (chart.priceScale('right').width && chart.priceScale('right').width()) || 146;
+  const firstX = ts.timeToCoordinate(F.candles[0].time) || 96;
+  const railRight = Math.max(88, Math.min(104, firstX - 6));
+  const psW = (chart.priceScale('right').width && chart.priceScale('right').width()) || 154;
   const plotRight = W - psW;
   const volLineY = Math.round(H * 0.825);
 
   const m1 = document.createElement('div');
   m1.className = 'left-rail-mask';
-  m1.style.width = (railRight + 10) + 'px';
+  m1.style.width = (railRight + 8) + 'px';
   layer.appendChild(m1);
 
   const vd = document.createElement('div');
   vd.className = 'vol-divider';
-  vd.style.left = (railRight + 8) + 'px';
-  vd.style.width = Math.max(80, plotRight - railRight - 10) + 'px';
+  vd.style.left = (railRight + 6) + 'px';
+  vd.style.width = Math.max(80, plotRight - railRight - 8) + 'px';
   vd.style.top = volLineY + 'px';
   layer.appendChild(vd);
 
   const vt = document.createElement('div');
   vt.className = 'vol-tag';
   vt.textContent = 'VOL';
-  vt.style.left = (railRight + 14) + 'px';
+  vt.style.left = (railRight + 10) + 'px';
   vt.style.top = (volLineY + 5) + 'px';
   layer.appendChild(vt);
 
   const lastIdx = Math.max(0, Math.min(F.candles.length - 1, showBars - 1));
-  const lastCandleX = ts.timeToCoordinate(F.candles[lastIdx].time) || (plotRight * 0.72);
+  const lastCandleX = ts.timeToCoordinate(F.candles[lastIdx].time) || (plotRight * 0.78);
 
   if (isDetected) {{
     // SCAN REF golden box around final detection candles
     const b1 = F.candles.length - 1;
     const b0 = Math.max(0, b1 - (activeKey === '15m' ? 11 : 6));
-    const bx1 = Math.max(railRight + 8, (ts.timeToCoordinate(F.candles[b0].time) || (lastCandleX - 90)) - 8);
-    const bx2 = Math.min(plotRight - 18, (ts.timeToCoordinate(F.candles[b1].time) || lastCandleX) + 12);
+    const bx1 = Math.max(railRight + 6, (ts.timeToCoordinate(F.candles[b0].time) || (lastCandleX - 90)) - 8);
+    const bx2 = Math.min(plotRight - 14, (ts.timeToCoordinate(F.candles[b1].time) || lastCandleX) + 10);
     let cHi = -Infinity, cLo = Infinity;
     for (let j = b0; j <= b1; j++) {{
       if (F.candles[j].high > cHi) cHi = F.candles[j].high;
@@ -1690,7 +1741,7 @@ function renderOverlays(t, isDetected, drawMax, arrMax, showBars) {{
 
     // Golden minute-precision bottom scan pin
     const tickX = Math.max(railRight + 16, Math.min(plotRight - 16, lastCandleX));
-    const pillX = Math.max(railRight + 124, Math.min(plotRight - 124, tickX));
+    const pillX = Math.max(railRight + 128, Math.min(plotRight - 128, tickX));
     const tt = document.createElement('div');
     tt.className = 'scan-time-tick';
     tt.style.left = Math.round(tickX) + 'px';
@@ -1701,7 +1752,7 @@ function renderOverlays(t, isDetected, drawMax, arrMax, showBars) {{
     tp.textContent = '▲ ' + C.scanUtc;
     layer.appendChild(tp);
 
-    // Collect unlocked price levels for collision-relaxed left labels + right rounded pills
+    // Collect unlocked price levels (unified Gold R1-R5 ladder!)
     const items = [
       {{ p: C.entryPrice, title: 'REF', pct: '', lCls: 'll-white', rCls: 'rp-white' }},
       {{ p: C.invPrice, title: 'INV', pct: '-' + C.riskPct.toFixed(1) + '%', lCls: 'll-red', rCls: 'rp-red' }},
@@ -1714,8 +1765,8 @@ function renderOverlays(t, isDetected, drawMax, arrMax, showBars) {{
         p: lv.price,
         title: lv.label,
         pct: '+' + lv.pct.toFixed(1) + '%',
-        lCls: isMacro ? 'll-emerald' : 'll-gold',
-        rCls: isFocus ? (isMacro ? 'rp-emerald' : 'rp-gold') : (isMacro ? 'rp-emerald' : 'rp-gold-soft'),
+        lCls: isMacro ? 'll-gold-bright' : 'll-gold',
+        rCls: isFocus ? (isMacro ? 'rp-gold-bright' : 'rp-gold') : (isMacro ? 'rp-gold' : 'rp-gold-soft'),
       }});
     }}
 
@@ -1724,23 +1775,23 @@ function renderOverlays(t, isDetected, drawMax, arrMax, showBars) {{
       return {{ ...it, y: (ry === null || !isFinite(ry)) ? -999 : ry }};
     }}).filter(it => it.y > 46 && it.y < (volLineY - 4)).sort((a, b) => a.y - b.y);
 
-    // Relax vertical overlap so pills & left rail labels stay 100% crisp
+    // Relax vertical overlap so XL pills & left rail labels stay 100% crisp
     for (let pass = 0; pass < 4; pass++) {{
       for (let i = 1; i < placed.length; i++) {{
-        if (placed[i].y - placed[i - 1].y < 40) {{
+        if (placed[i].y - placed[i - 1].y < 44) {{
           const mid = (placed[i].y + placed[i - 1].y) / 2;
-          placed[i - 1].y = Math.max(52, mid - 20);
-          placed[i].y = Math.min(volLineY - 10, mid + 20);
+          placed[i - 1].y = Math.max(52, mid - 22);
+          placed[i].y = Math.min(volLineY - 12, mid + 22);
         }}
       }}
     }}
 
-    const pillW = Math.max(122, psW - 14);
-    const pillLeft = plotRight + 7;
+    const pillW = Math.max(134, psW - 12);
+    const pillLeft = plotRight + 6;
     placed.forEach(it => {{
       const ll = document.createElement('div');
       ll.className = 'left-lvl ' + it.lCls;
-      ll.style.width = (railRight - 8) + 'px';
+      ll.style.width = (railRight - 6) + 'px';
       ll.style.top = it.y.toFixed(1) + 'px';
       ll.innerHTML = '<div class="left-lvl-title">' + it.title + '</div>' + (it.pct ? '<div class="left-lvl-pct">' + it.pct + '</div>' : '');
       layer.appendChild(ll);
@@ -1751,7 +1802,7 @@ function renderOverlays(t, isDetected, drawMax, arrMax, showBars) {{
       rp.style.width = pillW + 'px';
       rp.style.top = it.y.toFixed(1) + 'px';
       const txt = fmtP(it.p);
-      rp.style.fontSize = txt.length >= 9 ? '15.5px' : '18px';
+      rp.style.fontSize = txt.length >= 9 ? '18px' : '21.5px';
       rp.textContent = txt;
       layer.appendChild(rp);
     }});
@@ -1761,8 +1812,8 @@ function renderOverlays(t, isDetected, drawMax, arrMax, showBars) {{
   if (rk && rk.arrMax >= 1) {{
     const lv = C.levels[rk.arrMax - 1];
     const call = document.createElement('div');
-    call.className = 'rocket-callout' + (rk.arrMax >= 4 ? '' : ' rocket-callout-gold');
-    const cRight = Math.max(psW + 24, W - rk.xAxis + 30);
+    call.className = 'rocket-callout' + (rk.arrMax >= 4 ? ' rocket-callout-bright' : '');
+    const cRight = Math.max(psW + 18, W - rk.xAxis + 22);
     const cTop = Math.max(66, Math.min(volLineY - 36, rk.ytArr[rk.arrMax - 1]));
     call.style.right = cRight.toFixed(1) + 'px';
     call.style.top = cTop.toFixed(1) + 'px';
@@ -1840,11 +1891,11 @@ window.__renderFrame = function(fi) {{
       el.className = cls;
     }});
 
-    // Price lines (strictly zero spoilers!)
-    syncPriceLine('ref', isDetected, {{ price: C.entryPrice, color: 'rgba(226,232,240,0.82)', lineWidth: 2, lineStyle: 1, axisLabelVisible: false, title: '' }});
-    syncPriceLine('inv', isDetected, {{ price: C.invPrice, color: 'rgba(239,68,68,0.88)', lineWidth: 2, lineStyle: 2, axisLabelVisible: false, title: '' }});
+    // Price lines (strictly zero spoilers! Unified Gold resistance ladder)
+    syncPriceLine('ref', isDetected, {{ price: C.entryPrice, color: 'rgba(226,232,240,0.84)', lineWidth: 2, lineStyle: 1, axisLabelVisible: false, title: '' }});
+    syncPriceLine('inv', isDetected, {{ price: C.invPrice, color: 'rgba(239,68,68,0.90)', lineWidth: 2, lineStyle: 2, axisLabelVisible: false, title: '' }});
     for (let k = 1; k <= 5; k++) {{
-      const col = (k >= 4) ? '#22E59B' : (k <= 2 ? '#F5A623' : 'rgba(251,191,36,0.82)');
+      const col = (k >= 4) ? '#FEF08A' : (k <= 2 ? '#F5A623' : '#FBBF24');
       syncPriceLine('r' + k, k <= arrMax, {{ price: F.levelPrices[k - 1], color: col, lineWidth: (k <= 2 || k >= 4) ? 2 : 1.7, lineStyle: 2, axisLabelVisible: false, title: '' }});
     }}
 
@@ -1876,18 +1927,18 @@ window.__renderFrame = function(fi) {{
       cspEl.className = 'chart-status-pill';
       cspTxt.textContent = arrMax > 0 ? ('LIVE RESISTANCE LOG · R' + arrMax) : 'SCAN LOCKED · INVALIDATION SET';
     }} else if (drawMax === 4) {{
-      stPill.className = 'status-pill status-pill-em';
+      stPill.className = 'status-pill status-pill-bright';
       stPill.textContent = '4H MACRO · R4';
       topTag.className = 'shorts-tag shorts-tag-macro';
       topTag.textContent = '4H MACRO TIMEFRAME SWITCH';
-      cspEl.className = 'chart-status-pill csp-emerald';
+      cspEl.className = 'chart-status-pill csp-macro';
       cspTxt.textContent = '4H MACRO VIEW · R4 SUPPLY ZONE';
     }} else if (t < summaryStart) {{
-      stPill.className = 'status-pill status-pill-em';
+      stPill.className = 'status-pill status-pill-bright';
       stPill.textContent = '1D MACRO · R5';
       topTag.className = 'shorts-tag shorts-tag-macro';
       topTag.textContent = '1D MACRO TIMEFRAME SWITCH';
-      cspEl.className = 'chart-status-pill csp-emerald';
+      cspEl.className = 'chart-status-pill csp-macro';
       cspTxt.textContent = '1D MACRO VIEW · R5 FULL MAP';
     }} else {{
       stPill.className = 'status-pill';
@@ -1940,9 +1991,10 @@ window.__renderFrame = function(fi) {{
     }}
     document.getElementById('sub-box').textContent = subTxt;
 
-    // CTA glow during teaser/exit
+    // CTA spotlight pulse specifically during dedicated Telegram exit segment
+    const exitStart = pb.exitStart || teaserStart;
     const ctaEl = document.getElementById('cta-bar');
-    ctaEl.className = 'cta-bar' + (t >= teaserStart ? ' cta-pulse' : '');
+    ctaEl.className = 'cta-bar' + (t >= exitStart ? ' cta-pulse' : '');
 
     // Wait 1 rAF so LightweightCharts commits exact priceScale/timeScale coordinates before drawing overlays
     requestAnimationFrame(() => {{
@@ -2083,7 +2135,7 @@ def render_stage1_capture_shorts(
                 ("kf_03_r3_arrow_15m.png", float(tp_t[3]["drawStart"]) + SHORTS_ARROW_DRAW_SEC * 0.65),
                 ("kf_04_4h_macro_r4.png", float(tp_t[4]["arrivedAt"]) + 0.45),
                 ("kf_05_1d_macro_r5.png", float(tp_t[5]["arrivedAt"]) + 0.45),
-                ("kf_06_outro_cta.png", float(pb.get("teaserStart", total_sec - 5.0)) + 0.8),
+                ("kf_06_outro_cta.png", float(pb.get("exitStart", total_sec - 4.0)) + 0.8),
             ]
             for fname, t_sec in kf_specs:
                 fi_k = max(0, min(total_frames - 1, int(round(t_sec * SHORTS_IN_FPS))))
