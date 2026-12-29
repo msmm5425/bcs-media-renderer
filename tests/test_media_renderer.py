@@ -779,15 +779,19 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
         self.assertEqual(ms_items[1]["tf_label"], "1H")
         self.assertIn("R2 Resistance Reached", sp_mr2["post_text"])
         self.assertNotIn("before our 12h delayed", sp_mr2["post_text"])
-        self.assertEqual(len(sp_mr2["reply_markup"]["inline_keyboard"]), 2)
-        self.assertIn("4USDT", sp_mr2["reply_markup"]["inline_keyboard"][1][0]["url"])
-        self.assertNotIn("%244", sp_mr2["reply_markup"]["inline_keyboard"][1][0]["url"])
+        # Option 1: Milestone cards have ZERO buttons under the PNG card; buttons live on the followup text alert!
+        self.assertIsNone(sp_mr2["reply_markup"])
+        self.assertTrue(bool(sp_mr2["followup_text"]))
+        self.assertEqual(len(sp_mr2["followup_reply_markup"]["inline_keyboard"]), 2)
+        self.assertIn("4USDT", sp_mr2["followup_reply_markup"]["inline_keyboard"][1][0]["url"])
+        self.assertNotIn("%244", sp_mr2["followup_reply_markup"]["inline_keyboard"][1][0]["url"])
         sp_mpk = rx.build_operator_card_delivery_spec(ms_items[2])
         self.assertEqual(ms_items[2]["visual_variant"], "EARLY_PEAK")
         self.assertIn("Strategy Closed · Peak +36.0%", sp_mpk["post_text"])
         self.assertNotIn("before our 12h delayed", sp_mpk["post_text"])
-        self.assertEqual(len(sp_mpk["reply_markup"]["inline_keyboard"]), 2)
-        self.assertIn("%24SOL", sp_mpk["reply_markup"]["inline_keyboard"][1][0]["url"])
+        self.assertIsNone(sp_mpk["reply_markup"])
+        self.assertEqual(len(sp_mpk["followup_reply_markup"]["inline_keyboard"]), 2)
+        self.assertIn("%24SOL", sp_mpk["followup_reply_markup"]["inline_keyboard"][1][0]["url"])
         for mit in ms_items:
             m_html = rx.build_x_card_html(mit)
             self.assertIn("rp-pill", m_html)
@@ -835,6 +839,29 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
             self.assertEqual(m_photo.call_count, 0)
             self.assertEqual(m_doc.call_count, 1)
             self.assertIn("inline_keyboard", m_doc.call_args.args[5])
+
+        # Option 1 Milestone ordering: PNG card FIRST with ZERO buttons -> bundled R2 text+3buttons SECOND!
+        with tempfile.TemporaryDirectory() as td_ms:
+            ms_r2_pl = dict(ms_samples[1])
+            ms_r2_pl["followup_alert_text"] = "📍 <b>$4USDT · R2 저항 도달 (+17.5%)</b>"
+            ms_r2_pl["followup_reply_markup"] = {"inline_keyboard": [[{"text": "📋 영문 X 인용 원문 복사"}], [{"text": "🔍 검색"}], [{"text": "✍️ 단독 작성"}]]}
+            pl_ms = Path(td_ms) / "ms.json"
+            pl_ms.write_text(json.dumps({"items": [ms_r2_pl]}), encoding="utf-8")
+            order_log = []
+            with (
+                mock.patch.dict(os.environ, {"BCS_OFFLINE_TEST": "1", "OPERATOR_BOT_TOKEN": "op:tok", "OPERATOR_CHAT_ID": "999", "OPERATOR_DM_ENABLED": "true"}, clear=False),
+                mock.patch.object(rx, "render_x_card_png", side_effect=lambda _it, p: Path(p).write_bytes(b"\x89PNG\r\n\x1a\n") and p),
+                mock.patch.object(rx, "_send_operator_document", side_effect=lambda *a: order_log.append(("doc", a[5])) or True),
+                mock.patch.object(rx, "_send_operator_message", side_effect=lambda *a: order_log.append(("msg", a[2], a[3])) or True),
+            ):
+                r_ms = rx.run_x_cards_from_payload(str(pl_ms))
+            self.assertEqual(r_ms["sent"], 1)
+            self.assertEqual(len(order_log), 2)
+            self.assertEqual(order_log[0][0], "doc")
+            self.assertIsNone(order_log[0][1])  # ZERO buttons under milestone PNG card!
+            self.assertEqual(order_log[1][0], "msg")
+            self.assertIn("R2 저항 도달", order_log[1][1])
+            self.assertEqual(len(order_log[1][2]["inline_keyboard"]), 3)
 
         # Workflow isolation check & bundled local assets
         wf_x = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "render_x_cards.yml").read_text(encoding="utf-8")

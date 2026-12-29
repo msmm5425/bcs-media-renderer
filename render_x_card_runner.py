@@ -425,6 +425,8 @@ def normalize_x_card_item(raw_item: Dict[str, Any], *, fetch_icon: bool = True) 
         "candles": chosen,
         "r1_already_touched": bool(highest_lv >= 1 and variant == "RESISTANCE_MAP"),
         "context_badges": _sanitize_context_badges(raw_item.get("context_badges")),
+        "followup_alert_text": str(raw_item.get("followup_alert_text") or "").strip(),
+        "followup_reply_markup": raw_item.get("followup_reply_markup") if isinstance(raw_item.get("followup_reply_markup"), dict) else None,
     }
 
 
@@ -836,37 +838,37 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     -webkit-font-smoothing: antialiased;
     text-rendering: geometricPrecision;
   }}
-  /* A-2 Feed-First High-Visibility Metallic Outer Frame (2px edge + 8px vivid luminous rim so border pops on X feed WITHOUT tapping, corner-safe under X feed clipping) */
+  /* Option 1 Feed-Safe Inward Bold Metallic Outer Frame (10px outer dark gutter + 12px bold rim = 24px at 2x Retina, 100% unclipped on X mobile feed!) */
   .frame-shell {{
     width: {CARD_WIDTH}px;
     height: {CARD_HEIGHT}px;
-    padding: 2px;
+    padding: 10px;
     background: #0A101E;
     display: flex;
   }}
   .frame-ring {{
     width: 100%;
     height: 100%;
-    padding: 8px;
-    border-radius: 36px;
+    padding: 12px;
+    border-radius: 34px;
     display: flex;
   }}
   .frame-gold {{
     background: linear-gradient(145deg, #FEF9C3 0%, #FBBF24 22%, #F59E0B 48%, #FEF08A 74%, #D97706 100%);
-    box-shadow: 0 0 22px rgba(251,191,36,0.52);
+    box-shadow: 0 0 26px rgba(251,191,36,0.58), inset 0 1px 0 rgba(255,255,255,0.65);
   }}
   .frame-emerald {{
     background: linear-gradient(145deg, #D1FAE5 0%, #22E59B 22%, #10B981 48%, #6EE7B7 74%, #059669 100%);
-    box-shadow: 0 0 22px rgba(34,229,155,0.54);
+    box-shadow: 0 0 26px rgba(34,229,155,0.60), inset 0 1px 0 rgba(255,255,255,0.65);
   }}
   .canvas {{
     width: 100%;
     height: 100%;
-    border-radius: 28px;
-    padding: 13px 13px 11px 13px;
+    border-radius: 22px;
+    padding: 12px 12px 10px 12px;
     display: flex;
     flex-direction: column;
-    gap: 11px;
+    gap: 10px;
     position: relative;
     overflow: hidden;
     box-shadow: inset 0 1px 0 rgba(255,255,255,0.28), inset 0 0 18px rgba(251,191,36,0.10);
@@ -1303,20 +1305,20 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     margin-top: 3px;
   }}
 
-  /* 3. Middle Brand Profile Bar (~6.1% = 92px; fits 2x2 high-contrast context badges cleanly) */
+  /* 3. Enlarged Middle Brand Profile Bar (~8.4% = 124px; 90px Bull Medallion + XL 2x2 Context Badges) */
   .brand-bar {{
-    height: 92px;
-    background: linear-gradient(180deg, #19253F 0%, #131D31 100%);
-    border: 1.5px solid rgba(148,163,184,0.30);
-    border-radius: 15px;
-    padding: 0 20px;
+    height: 124px;
+    background: linear-gradient(180deg, #1B2945 0%, #131D31 100%);
+    border: 1.8px solid rgba(251,191,36,0.40);
+    border-radius: 16px;
+    padding: 0 18px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex-shrink: 0;
     position: relative;
     overflow: hidden;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.32), inset 0 1px 0 rgba(255,255,255,0.12);
+    box-shadow: 0 10px 28px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,255,255,0.16);
   }}
   /* Top-left inside chart status badge (Option 2-A) */
   .chart-status-pill {{
@@ -1364,35 +1366,35 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     background: #22E59B;
     box-shadow: 0 0 12px rgba(34, 229, 155, 0.95);
   }}
-  /* 2x2 Display-only Context Badges Grid on Brand Bar Right */
+  /* 2x2 Enlarged Feed-Visible Context Badges Grid on Brand Bar Right */
   .ctx-grid {{
     display: grid;
-    grid-template-columns: repeat(2, minmax(192px, auto));
-    gap: 7px 10px;
+    grid-template-columns: repeat(2, minmax(218px, auto));
+    gap: 9px 11px;
     align-items: center;
   }}
   .ctx-grid-1col {{
-    grid-template-columns: minmax(192px, auto);
+    grid-template-columns: minmax(218px, auto);
   }}
   .ctx-pill {{
-    height: 34px;
-    padding: 0 13px;
-    border-radius: 9px;
-    background: rgba(11, 18, 34, 0.90);
-    border: 1.5px solid rgba(148, 163, 184, 0.42);
+    height: 43px;
+    padding: 0 15px;
+    border-radius: 10px;
+    background: rgba(11, 18, 34, 0.92);
+    border: 1.8px solid rgba(148, 163, 184, 0.48);
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: 8px;
     font-family: 'JetBrains Mono', monospace;
-    font-size: 17.5px;
+    font-size: 20.5px;
     font-weight: 800;
     letter-spacing: 0.2px;
     white-space: nowrap;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
   }}
   .ctx-dot {{
-    width: 8px;
-    height: 8px;
+    width: 9.5px;
+    height: 9.5px;
     border-radius: 50%;
     flex-shrink: 0;
   }}
@@ -1421,19 +1423,19 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     gap: 16px;
   }}
   .bull-logo {{
-    width: 66px;
-    height: 66px;
+    width: 90px;
+    height: 90px;
     border-radius: 50%;
     object-fit: cover;
     flex-shrink: 0;
-    filter: drop-shadow(0 0 14px rgba(251,191,36,0.46));
+    filter: drop-shadow(0 0 16px rgba(251,191,36,0.52));
   }}
   .bull-mono {{
     background: #131D31;
-    border: 2.2px solid #FBBF24;
+    border: 2.5px solid #FBBF24;
     color: #FBBF24;
     font-weight: 800;
-    font-size: 28px;
+    font-size: 34px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1441,39 +1443,39 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   .brand-stack {{
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 5px;
   }}
   .brand-title-row {{
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 11px;
   }}
   .brand-name {{
     font-family: 'Plus Jakarta Sans', sans-serif;
-    font-size: 28px;
+    font-size: 35px;
     font-weight: 800;
-    letter-spacing: 0.55px;
+    letter-spacing: 0.45px;
     background: linear-gradient(180deg, #FEF08A 0%, #FBBF24 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
-    line-height: 1.1;
+    line-height: 1.05;
   }}
   .brand-official {{
     font-family: 'JetBrains Mono', monospace;
-    font-size: 13.5px;
+    font-size: 15.5px;
     font-weight: 800;
     letter-spacing: 0.7px;
     color: #FEF08A;
-    background: rgba(251,191,36,0.20);
-    border: 1.3px solid rgba(251,191,36,0.52);
-    padding: 3px 9px;
+    background: rgba(251,191,36,0.22);
+    border: 1.5px solid rgba(251,191,36,0.58);
+    padding: 4px 11px;
     border-radius: 999px;
   }}
   .brand-handle {{
     font-family: 'JetBrains Mono', monospace;
-    font-size: 20px;
+    font-size: 24px;
     font-weight: 700;
-    color: #E2E8F0;
+    color: #F1F5F9;
   }}
   .br-live-wrap {{
     display: flex;
@@ -1518,23 +1520,23 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   .br-emerald {{ color: #4DF5B5; }}
   .br-gold {{ color: #FEF08A; }}
 
-  /* 4. Bottom Feed-First ULTRA-LEGIBLE 2x2 Pro Bento Grid */
+  /* 4. Compact High-Contrast 2x2 Pro Bento Grid (slimmed so Profile+Badges bar commands focus) */
   .bento-grid {{
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 11px;
+    gap: 9px;
     flex-shrink: 0;
   }}
   .bcard {{
     background: linear-gradient(180deg, #1E2D4C 0%, #16223A 100%);
     border: 1.8px solid rgba(148,163,184,0.38);
-    border-radius: 15px;
-    padding: 13px 16px 13px 23px;
+    border-radius: 14px;
+    padding: 9px 15px 9px 21px;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 8px;
-    min-height: 114px;
+    gap: 5px;
+    min-height: 94px;
     position: relative;
     overflow: hidden;
     box-shadow: 0 8px 22px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.16);
@@ -1543,9 +1545,9 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     content: '';
     position: absolute;
     left: 8px;
-    top: 14px;
-    bottom: 14px;
-    width: 5px;
+    top: 12px;
+    bottom: 12px;
+    width: 4.5px;
     border-radius: 999px;
   }}
   .acc-slate::after {{ background: #CBD5E1; }}
@@ -1561,18 +1563,18 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   .blbl {{
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: 8px;
     font-family: 'Plus Jakarta Sans', sans-serif;
-    font-size: 22px;
+    font-size: 19.5px;
     font-weight: 800;
-    letter-spacing: 0.6px;
+    letter-spacing: 0.55px;
     color: #F8FAFC;
     text-transform: uppercase;
   }}
   .blbl-gold {{ color: #FEF08A; }}
   .bdot {{
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     flex-shrink: 0;
   }}
@@ -1585,32 +1587,32 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 9px;
     white-space: nowrap;
   }}
   .bval {{
     font-family: 'JetBrains Mono', monospace;
     font-variant-numeric: tabular-nums;
-    font-size: 42px;
+    font-size: 37px;
     font-weight: 800;
     line-height: 1.02;
-    letter-spacing: -0.9px;
+    letter-spacing: -0.8px;
   }}
   .bval-md {{
-    font-size: 34px;
-    letter-spacing: -0.7px;
+    font-size: 31px;
+    letter-spacing: -0.6px;
   }}
   .bval-sm {{
-    font-size: 29px;
-    letter-spacing: -0.5px;
+    font-size: 27px;
+    letter-spacing: -0.45px;
   }}
   .mpill {{
     font-family: 'JetBrains Mono', monospace;
     font-variant-numeric: tabular-nums;
-    font-size: 22.5px;
+    font-size: 20px;
     font-weight: 800;
-    padding: 6px 13px;
-    border-radius: 9px;
+    padding: 5px 11px;
+    border-radius: 8px;
     letter-spacing: -0.1px;
   }}
   .mp-slate {{
@@ -2326,16 +2328,17 @@ def _build_x_search_url(ticker: str, symbol: str) -> str:
 
 def build_operator_card_delivery_spec(item: Dict[str, Any]) -> Dict[str, Any]:
     """
-    Build Operator (@an_roro_bot) sendPhoto / split-sendMessage spec obeying Telegram's
-    1,024-char photo caption limit and 1,500-byte x.com/intent/tweet URL limit.
+    Build Operator (@an_roro_bot) delivery spec (Option 1):
+      - Initial capture cards (RESISTANCE_MAP / EARLY_R2 / EARLY_PEAK):
+        Single lossless 2400x3000 PNG Document with `[✍️ X 원문 작성]` button.
+      - Milestone cards (MILESTONE_R2 / MILESTONE_PEAK):
+        1st: Lossless 2400x3000 PNG Document with ZERO buttons (`reply_markup=None`).
+        2nd: Immediately followed by the bundled R2/Closed operator text alert + 3 buttons
+             so card & buttons never confuse the operator as separate posts!
     """
     post_text = build_x_card_post_text(item)
     intent_url = build_x_card_intent_url(post_text)
     is_milestone = item["variant"] in ("MILESTONE_R2", "MILESTONE_PEAK")
-    kb_rows = [[{"text": "✍️ X 원문 작성", "url": intent_url}]]
-    if is_milestone:
-        kb_rows.append([{"text": "🔍 X(@bcs_scn) 내 포착글 검색", "url": _build_x_search_url(item["ticker"], item["symbol"])}])
-    reply_markup = {"inline_keyboard": kb_rows}
 
     variant_ko = {
         "RESISTANCE_MAP": "신규 포착 (RESISTANCE MAP)",
@@ -2360,11 +2363,37 @@ def build_operator_card_delivery_spec(item: Dict[str, Any]) -> Dict[str, Any]:
         f"🃏 <b>${html.escape(item['ticker'])} ({html.escape(item['exchange'])})</b> · <b>{html.escape(variant_ko)}</b>{r1_note}\n"
         f"<i>{sub_note} · 무손실 {CARD_WIDTH * CARD_SCALE_FACTOR}×{CARD_HEIGHT * CARD_SCALE_FACTOR} PNG</i>"
     )
+
+    if is_milestone:
+        fallback_kb = {
+            "inline_keyboard": [
+                [{"text": "✍️ X 원문 작성", "url": intent_url}],
+                [{"text": "🔍 X(@bcs_scn) 내 포착글 검색", "url": _build_x_search_url(item["ticker"], item["symbol"])}],
+            ]
+        }
+        bundled_txt = str(item.get("followup_alert_text") or "").strip()
+        bundled_kb = item.get("followup_reply_markup") if isinstance(item.get("followup_reply_markup"), dict) else None
+        followup_txt = bundled_txt or (
+            f"📍 <b>${html.escape(item['symbol'])}</b> · <b>{html.escape(variant_ko)}</b>\n"
+            f"<i>위 무손실 카드를 저장한 뒤 아래 버튼으로 X 인용·작성하세요.</i>"
+        )
+        return {
+            "split": False,
+            "photo_caption": meta_header,
+            "reply_markup": None,  # ZERO buttons underneath milestone PNG card!
+            "followup_text": followup_txt,
+            "followup_reply_markup": bundled_kb or fallback_kb,
+            "post_text": post_text,
+            "intent_url": intent_url,
+        }
+
+    reply_markup = {"inline_keyboard": [[{"text": "✍️ X 원문 작성", "url": intent_url}]]}
     return {
         "split": False,
         "photo_caption": meta_header,
-        "followup_text": "",
         "reply_markup": reply_markup,
+        "followup_text": "",
+        "followup_reply_markup": None,
         "post_text": post_text,
         "intent_url": intent_url,
     }
@@ -2473,6 +2502,8 @@ def run_x_cards_from_payload(payload_path: str, *, dry_run_dir: str = "") -> Dic
             hd_fname = f"{item['symbol']}_{item['variant']}_{CARD_WIDTH * CARD_SCALE_FACTOR}x{CARD_HEIGHT * CARD_SCALE_FACTOR}_HD.png"
             if _send_operator_document(op_token, op_chat_id, png_path, hd_fname, spec["photo_caption"], spec["reply_markup"]):
                 sent += 1
+                if spec.get("followup_text"):
+                    _send_operator_message(op_token, op_chat_id, spec["followup_text"], spec.get("followup_reply_markup"))
 
     return {"ok": True, "rendered": rendered, "sent": sent, "files": files}
 
