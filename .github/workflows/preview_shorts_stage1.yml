@@ -1,0 +1,72 @@
+name: Preview Stage 1 Capture Shorts (Standalone · No Upload · No Telegram)
+
+on:
+  workflow_dispatch:
+    inputs:
+      sample_mode:
+        description: "Render built-in SOLUSDT Stage 1 Capture Shorts preview MP4"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  preview-stage1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "requirements.txt"
+
+      - name: Install Python deps & pytest
+        run: pip install -q -r requirements.txt pytest
+
+      - name: Cache Playwright Chromium
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-1.49.1-${{ hashFiles('requirements.txt') }}
+
+      - name: Install Playwright Chromium & system deps
+        run: |
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" != "true" ]; then
+            playwright install --with-deps chromium
+          else
+            playwright install-deps chromium
+          fi
+
+      - name: Ensure ffmpeg & Noto fonts
+        run: |
+          which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          fc-list | grep -qi "Noto" || (sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-core)
+
+      - name: Run Stage 1 standalone unit tests
+        run: |
+          python -m py_compile shorts_capture_v1.py tests/test_shorts_capture_v1.py
+          python -m pytest -v tests/test_shorts_capture_v1.py
+
+      - name: Render Stage 1 SOLUSDT 9:16 Capture Shorts MP4 + 6 Keyframes
+        env:
+          BCS_NO_EXCHANGE_API: "1"
+        run: |
+          python shorts_capture_v1.py --sample --out-dir tmp_shorts_stage1
+          ls -lh tmp_shorts_stage1
+
+      - name: Upload Stage 1 Preview MP4 & Keyframes Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage1-shorts-capture-preview
+          path: tmp_shorts_stage1/
+          retention-days: 7
