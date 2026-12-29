@@ -1,0 +1,137 @@
+name: Preview Stage 2 & 3 2K Shorts (Standalone · Parallel · No Upload · No Telegram)
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_stage2:
+        description: "Render Stage 2 TOP 4 Peak Replay 2K Shorts MP4"
+        required: false
+        default: true
+        type: boolean
+      run_stage3:
+        description: "Render Stage 3 Weekly TOP 2 + 2 Invalidation 2K Shorts MP4"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  preview-stage2-top4:
+    if: ${{ inputs.run_stage2 != false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "requirements.txt"
+
+      - name: Install Python deps & pytest
+        run: pip install -q -r requirements.txt pytest
+
+      - name: Cache Playwright Chromium
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-1.49.1-${{ hashFiles('requirements.txt') }}
+
+      - name: Install Playwright Chromium & system deps
+        run: |
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" != "true" ]; then
+            playwright install --with-deps chromium
+          else
+            playwright install-deps chromium
+          fi
+
+      - name: Ensure ffmpeg & Noto fonts
+        run: |
+          which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          fc-list | grep -qi "Noto" || (sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-core)
+
+      - name: Run Stage 2 & 3 unit tests
+        run: |
+          python -m py_compile shorts_report_engine_v1.py shorts_peak_v1.py shorts_weekly_v1.py tests/test_shorts_stage2_3.py
+          python -m pytest -v tests/test_shorts_stage2_3.py
+
+      - name: Render Stage 2 TOP 4 Peak Replay 2K Shorts MP4 + 6 Keyframes
+        env:
+          BCS_NO_EXCHANGE_API: "1"
+        run: |
+          python shorts_peak_v1.py --sample --out-dir tmp_shorts_stage2
+          ls -lh tmp_shorts_stage2
+
+      - name: Upload Stage 2 2K Preview Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage2-shorts-top4-2k-preview
+          path: tmp_shorts_stage2/
+          retention-days: 7
+
+  preview-stage3-weekly:
+    if: ${{ inputs.run_stage3 != false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "requirements.txt"
+
+      - name: Install Python deps & pytest
+        run: pip install -q -r requirements.txt pytest
+
+      - name: Cache Playwright Chromium
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-1.49.1-${{ hashFiles('requirements.txt') }}
+
+      - name: Install Playwright Chromium & system deps
+        run: |
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" != "true" ]; then
+            playwright install --with-deps chromium
+          else
+            playwright install-deps chromium
+          fi
+
+      - name: Ensure ffmpeg & Noto fonts
+        run: |
+          which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          fc-list | grep -qi "Noto" || (sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-core)
+
+      - name: Run Stage 2 & 3 unit tests
+        run: |
+          python -m py_compile shorts_report_engine_v1.py shorts_peak_v1.py shorts_weekly_v1.py tests/test_shorts_stage2_3.py
+          python -m pytest -v tests/test_shorts_stage2_3.py
+
+      - name: Render Stage 3 Weekly TOP 2 + 2 Invalidation 2K Shorts MP4 + 6 Keyframes
+        env:
+          BCS_NO_EXCHANGE_API: "1"
+        run: |
+          python shorts_weekly_v1.py --sample --out-dir tmp_shorts_stage3
+          ls -lh tmp_shorts_stage3
+
+      - name: Upload Stage 3 2K Preview Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage3-shorts-weekly-2k-preview
+          path: tmp_shorts_stage3/
+          retention-days: 7
