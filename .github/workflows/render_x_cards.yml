@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: bcs-x-cards
+  group: bcs-x-cards-${{ github.event.client_payload.commit_sha || github.run_id }}
   cancel-in-progress: false
 
 jobs:

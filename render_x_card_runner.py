@@ -99,10 +99,15 @@ def assert_x_card_image_compliant(visible_text: str) -> str:
     return txt
 
 
-def assert_x_post_compliant(post_text: str) -> str:
+def assert_x_post_compliant(post_text: str, *, safe_tokens: Optional[Tuple[str, ...]] = None) -> str:
     txt = str(post_text or "")
+    scan_txt = txt
+    for tok in (safe_tokens or ()):
+        t_clean = str(tok or "").strip()
+        if t_clean:
+            scan_txt = re.sub(rf"\$?{re.escape(t_clean)}\b", "ASSET", scan_txt, flags=re.IGNORECASE)
     for pat in FORBIDDEN_POST_PATTERNS:
-        if re.search(pat, txt, flags=re.IGNORECASE):
+        if re.search(pat, scan_txt, flags=re.IGNORECASE):
             raise ValueError(f"Forbidden wording detected inside X post copy: {pat}")
     return txt
 
@@ -210,8 +215,15 @@ def _monogram_label(ticker: str) -> str:
     if clean.startswith(("1000000", "10000", "1000")) and len(clean) > 4:
         trimmed = re.sub(r"^(1000000|10000|1000)", "", clean)
         if trimmed:
-            return trimmed[:2]
-    return clean[:2]
+            code_tr = trimmed[:2]
+            if code_tr in ("SL", "TP") and len(trimmed) >= 3:
+                return trimmed[:3]
+            return code_tr
+    code = clean[:2]
+    # 2-2: Avoid 2-letter monogram colliding with forbidden compliance words (SL / TP) on e.g. SLERF/SLOTH/TPRO
+    if code in ("SL", "TP") and len(clean) >= 3:
+        return clean[:3]
+    return code
 
 
 def _normalize_candles(raw_rows: Any) -> List[Dict[str, float]]:
@@ -298,7 +310,12 @@ def _resolve_levels(item: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def normalize_x_card_item(raw_item: Dict[str, Any], *, fetch_icon: bool = True) -> Dict[str, Any]:
+def normalize_x_card_item(
+    raw_item: Dict[str, Any],
+    *,
+    fetch_icon: bool = True,
+    allow_synthetic: Optional[bool] = None,
+) -> Dict[str, Any]:
     sym, ticker = _normalize_symbol_parts(str(raw_item.get("symbol") or "BTCUSDT"))
     exch = _normalize_exchange_display(str(raw_item.get("exchange") or "BINANCE"))
     market_type = str(raw_item.get("market_type") or "PERP").upper().strip() or "PERP"
@@ -322,23 +339,33 @@ def normalize_x_card_item(raw_item: Dict[str, Any], *, fetch_icon: bool = True) 
 
     candles_15m = _normalize_candles(raw_item.get("candles_15m"))
     candles_1h = _normalize_candles(raw_item.get("candles_1h"))
+    candles_4h = _normalize_candles(raw_item.get("candles_4h"))
 
-    # Select timeframe: RESISTANCE_MAP uses 15M up to T0; PEAK switches to 1H when span >= 10h; R2 switches >= 18h
+    # Select timeframe:
+    # - RESISTANCE_MAP: strictly <= det_ts + 900 on 15M (2-8: NEVER fall back to post-T0 candles!)
+    # - EARLY/MILESTONE (>85h hold span): auto-switch to 4H (100 bars = 16.6d) so T0 & PEAK stay inside chart (2-5)
+    # - EARLY_PEAK: 1H when span >= 10h; EARLY_R2: 1H when span >= 18h
     tf_label = "15M"
     chosen = candles_15m
     span_sec = max(0, (closed_ts if visual_variant == "EARLY_PEAK" else int(to_float(raw_item.get("updated_at"), closed_ts))) - det_ts)
     if visual_variant == "RESISTANCE_MAP":
         pre = [c for c in candles_15m if c["time"] <= det_ts + 900]
-        chosen = pre[-120:] if len(pre) >= 16 else candles_15m[-120:]
+        chosen = pre[-120:]
     elif visual_variant == "EARLY_PEAK":
-        if len(candles_1h) >= 20 and (span_sec >= 10 * 3600 or len(candles_15m) > 120):
+        if span_sec > 85 * 3600 and len(candles_4h) >= 12:
+            chosen = candles_4h[-100:]
+            tf_label = "4H"
+        elif len(candles_1h) >= 20 and (span_sec >= 10 * 3600 or len(candles_15m) > 120):
             chosen = candles_1h[-100:]
             tf_label = "1H"
         else:
             chosen = candles_15m[-120:]
             tf_label = "15M"
     else:  # EARLY_R2 / MILESTONE_R2
-        if len(candles_1h) >= 20 and span_sec >= 18 * 3600:
+        if span_sec > 85 * 3600 and len(candles_4h) >= 12:
+            chosen = candles_4h[-100:]
+            tf_label = "4H"
+        elif len(candles_1h) >= 20 and span_sec >= 18 * 3600:
             chosen = candles_1h[-100:]
             tf_label = "1H"
         elif len(candles_15m) >= 20:
@@ -347,10 +374,20 @@ def normalize_x_card_item(raw_item: Dict[str, Any], *, fetch_icon: bool = True) 
         elif candles_1h:
             chosen = candles_1h[-100:]
             tf_label = "1H"
+        elif candles_4h:
+            chosen = candles_4h[-100:]
+            tf_label = "4H"
 
-    # Synthetic safety fallback only if a test/payload omits candles entirely
+    # 2-1: Synthetic safety fallback ONLY for offline tests / dry-run; NEVER emit fake candles in live production!
+    synth_ok = (
+        bool(allow_synthetic)
+        if allow_synthetic is not None
+        else (str(os.getenv("BCS_OFFLINE_TEST") or "").strip() == "1")
+    )
     if len(chosen) < 6:
-        step = 3600 if tf_label == "1H" else 900
+        if not synth_ok:
+            raise ValueError(f"Insufficient real candles ({len(chosen)} < 6) for {sym} ({variant})")
+        step = 14400 if tf_label == "4H" else (3600 if tf_label == "1H" else 900)
         start_t = det_ts - 40 * step
         chosen = []
         px = ref_p * 0.96
@@ -364,13 +401,11 @@ def normalize_x_card_item(raw_item: Dict[str, Any], *, fetch_icon: bool = True) 
             chosen.append({"time": t_i, "open": o_i, "high": h_i, "low": l_i, "close": c_i, "volume": 1000.0 + i * 35.0})
             px = c_i
 
+    # 2-3 / 2-4: Preserve true observed peak_price_7d & peak_pct_7d (NEVER inflate peak up to R1!)
     peak_px = to_float(raw_item.get("peak_price_7d"), max((c["high"] for c in chosen), default=ref_p))
     if peak_px <= 0:
         peak_px = ref_p
     peak_pct = max(0.0, to_float(raw_item.get("peak_pct_7d"), ((peak_px - ref_p) / ref_p) * 100.0))
-    if visual_variant == "EARLY_PEAK":
-        peak_pct = max(peak_pct, r1["pct"])
-        peak_px = max(peak_px, ref_p * (1.0 + peak_pct / 100.0))
 
     highest_lv = int(max(0, to_float(raw_item.get("highest_level_crossed") or raw_item.get("highest_level_reached"), 0)))
     if highest_lv == 0:
@@ -504,10 +539,19 @@ def build_x_card_post_text(item: Dict[str, Any]) -> str:
             "Be sure to check our upcoming YouTube peak recap video for the exact scanner detection criteria. NFA."
         )
     elif variant == "EARLY_PEAK":
+        # 2-6: Distinguish <12h immediate Early Peak Close from T0+12h delayed release
+        hdr_pk = (
+            f"${ticker} ({sym}) — Real-Time Scanner Alert · Early Peak Close\n"
+            f"Closed at Peak +{item['peak_pct']:.1f}% ahead of our 12h delayed X release.\n\n"
+            if item.get("early_trigger")
+            else (
+                f"${ticker} ({sym}) — Real-Time Scanner Alert · 12h Delayed Release\n"
+                f"Closed at Peak +{item['peak_pct']:.1f}% before our 12h delayed X release.\n\n"
+            )
+        )
         post = (
-            f"${ticker} ({sym}) — Real-Time Scanner Alert · 12h Delayed Release\n"
-            f"Closed at Peak +{item['peak_pct']:.1f}% before our 12h delayed X release.\n\n"
-            f"Scan Ref: {ref_s} → Peak: {peak_s} ({item['max_r_cleared']}) | Initial Invalidation: {inv_s}\n\n"
+            hdr_pk
+            + f"Scan Ref: {ref_s} → Peak: {peak_s} ({item['max_r_cleared']}) | Initial Invalidation: {inv_s}\n\n"
             "Missed this move? No worries—full 12h delayed archive & real-time access guide are in our free Telegram (@bcs_scn bio).\n"
             "Be sure to check our upcoming YouTube peak recap video for the exact scanner detection criteria. NFA."
         )
@@ -526,7 +570,7 @@ def build_x_card_post_text(item: Dict[str, Any]) -> str:
         )
 
     post = _shrink_x_post_to_intent_limit(post, ticker, sym, ref_s, inv_s)
-    return assert_x_post_compliant(post)
+    return assert_x_post_compliant(post, safe_tokens=(ticker, sym))
 
 
 def build_x_card_intent_url(post_text: str) -> str:
@@ -605,8 +649,9 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
             if hi_c >= best_hi:
                 best_hi = hi_c
                 peak_idx = idx_c
+        # 2-9: Only snap R2 beacon to peak_idx if a bar actually reached/approached R2 (never float in mid-air)
         if variant == "EARLY_R2" and r2_hit_idx is None:
-            r2_hit_idx = peak_idx
+            r2_hit_idx = peak_idx if best_hi >= (r2["price"] * 0.99) else None
 
     x_logo_svg = (
         '<svg class="cta-x-ico" viewBox="0 0 24 24" aria-hidden="true">'
@@ -723,7 +768,7 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
         mono = html.escape(item["monogram"])
         mono_sz = "28px" if len(item["monogram"]) <= 2 else ("22px" if len(item["monogram"]) == 3 else "18px")
         coin_icon_html = (
-            f'<div class="coin-icon-wrap coin-monogram" style="font-size:{mono_sz}">{mono}</div>'
+            f'<div class="coin-icon-wrap coin-monogram" data-asset-ident="1" style="font-size:{mono_sz}">{mono}</div>'
         )
 
     bull_uri = _load_bull_logo_data_uri()
@@ -774,7 +819,7 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
         brand_right_html = f'<div class="{grid_cls}">{ctx_items_html}</div>'
 
     # Ultra-slim 8.5% left rail (short REF/INV codes) + compact right padding so 120/100 candles fill wide across chart
-    step_sec = (candles[-1]["time"] - candles[-2]["time"]) if len(candles) >= 2 else (3600 if tf == "1H" else 900)
+    step_sec = (candles[-1]["time"] - candles[-2]["time"]) if len(candles) >= 2 else (14400 if tf == "4H" else (3600 if tf == "1H" else 900))
     step_sec = max(60, int(step_sec))
     left_pad = max(5, int(round(len(candles) * 0.085)))
     right_pad = 6 if variant == "RESISTANCE_MAP" else 4
@@ -825,6 +870,7 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
         "r2Pct": r2["pct"],
         "peakPrice": peak_p,
         "peakPct": peak_pct,
+        "highestLv": item["highest_lv"],
         "scanIdx": scan_idx,
         "scanTime": candles[scan_idx]["time"],
         "scanTimeLabel": scan_utc,
@@ -1766,8 +1812,8 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     <div class="h-left">
       {coin_icon_html}
       <div class="ticker-block">
-        <div class="ticker-main">${html.escape(ticker)}</div>
-        <div class="ticker-sub">{html.escape(sym)} · {html.escape(exch)} {html.escape(mtype)} · {html.escape(tf)}</div>
+        <div class="ticker-main" data-asset-ident="1">${html.escape(ticker)}</div>
+        <div class="ticker-sub" data-asset-ident="1">{html.escape(sym)} · {html.escape(exch)} {html.escape(mtype)} · {html.escape(tf)}</div>
       </div>
     </div>
     <div class="h-right">
@@ -1779,7 +1825,7 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   <div class="chart-panel">
     <div class="chart-topbar">
       <div class="tb-left">
-        <span class="tb-sym">{html.escape(sym)} · {html.escape(tf)}</span>
+        <span class="tb-sym" data-asset-ident="1">{html.escape(sym)} · {html.escape(tf)}</span>
         <span class="tb-ohlc">
           <span>H</span><b>{_fmt_price_adaptive(last_bar['high'])}</b>
           <span>L</span><b>{_fmt_price_adaptive(last_bar['low'])}</b>
@@ -2080,8 +2126,8 @@ function renderTerminalChart() {{
         rawRightPills.push({{ price: CFG.refPrice, cls: 'rp-white' }});
         rawRightPills.push({{ price: CFG.invPrice, cls: 'rp-red' }});
       }} else {{
-        rawLabels.push({{ price: CFG.r2Price, title: '✓ R2', pct: '+' + CFG.r2Pct.toFixed(1) + '%', cls: 'll-gold' }});
-        rawLabels.push({{ price: CFG.r1Price, title: '✓ R1', pct: '+' + CFG.r1Pct.toFixed(1) + '%', cls: 'll-gold' }});
+        rawLabels.push({{ price: CFG.r2Price, title: (CFG.highestLv >= 2 ? '✓ R2' : 'R2'), pct: '+' + CFG.r2Pct.toFixed(1) + '%', cls: 'll-gold' }});
+        rawLabels.push({{ price: CFG.r1Price, title: (CFG.highestLv >= 1 ? '✓ R1' : 'R1'), pct: '+' + CFG.r1Pct.toFixed(1) + '%', cls: 'll-gold' }});
         rawLabels.push({{ price: CFG.refPrice, title: 'REF', pct: '', cls: 'll-white' }});
         rawLabels.push({{ price: CFG.invPrice, title: 'INV', pct: '-' + CFG.riskPct.toFixed(1) + '%', cls: 'll-red' }});
         rawRightPills.push({{ price: CFG.peakPrice, cls: 'rp-gold' }});
@@ -2154,8 +2200,10 @@ function renderTerminalChart() {{
 
       // 6) Compact, proportional Golden SCAN REF box tightly anchored around detection price (never swallows R1/R2/PEAK)
       const sIdx = Math.max(0, Math.min(CFG.candles.length - 1, CFG.scanIdx));
-      const is1H = String(CFG.tf || '').toUpperCase().indexOf('1H') !== -1;
-      const boxBack = is1H ? 4 : (CFG.variant === 'RESISTANCE_MAP' ? 6 : 7);
+      const tfUp = String(CFG.tf || '').toUpperCase();
+      const is4H = tfUp.indexOf('4H') !== -1;
+      const is1H = tfUp.indexOf('1H') !== -1;
+      const boxBack = is4H ? 3 : (is1H ? 4 : (CFG.variant === 'RESISTANCE_MAP' ? 6 : 7));
       const bStart = Math.max(0, sIdx - boxBack);
       const bEnd = sIdx;
       const x1Raw = ts.timeToCoordinate(CFG.candles[bStart].time);
@@ -2163,7 +2211,7 @@ function renderTerminalChart() {{
       if (x1Raw !== null && x2Raw !== null) {{
         let bx2 = Math.min(plotRight - 10, x2Raw + 10);
         let bx1 = x1Raw - 8;
-        const maxBoxW = is1H ? 128 : 148;
+        const maxBoxW = is4H ? 116 : (is1H ? 128 : 148);
         const minBoxW = 78;
         if (bx2 - bx1 > maxBoxW) bx1 = bx2 - maxBoxW;
         if (bx2 - bx1 < minBoxW) bx1 = bx2 - minBoxW;
@@ -2339,6 +2387,8 @@ if (document.fonts && document.fonts.ready) {{
 </html>
 """
     visible = re.sub(r"<(script|style)\b[^>]*>.*?</\1>", " ", html_doc, flags=re.IGNORECASE | re.DOTALL)
+    # 2-2: Exclude literal asset identifier elements (ticker/symbol/monogram) from compliance word checks
+    visible = re.sub(r"<(div|span)\b[^>]*\bdata-asset-ident=\"1\"[^>]*>.*?</\1>", " ", visible, flags=re.IGNORECASE | re.DOTALL)
     visible = re.sub(r"<[^>]+>", " ", visible)
     assert_x_card_image_compliant(visible)
     return html_doc
@@ -2412,7 +2462,11 @@ def build_operator_card_delivery_spec(item: Dict[str, Any]) -> Dict[str, Any]:
             if item.get("early_trigger")
             else f"조기 R2 도달 (+{item['r2']['pct']:.1f}%)"
         ),
-        "EARLY_PEAK": f"조기 전략종료 (피크 +{item['peak_pct']:.1f}%)",
+        "EARLY_PEAK": (
+            f"조기 전략종료 즉시 카드 (피크 +{item['peak_pct']:.1f}%)"
+            if item.get("early_trigger")
+            else f"조기 전략종료 (피크 +{item['peak_pct']:.1f}%)"
+        ),
         "MILESTONE_R2": f"R2 도달 마일스톤 카드 (+{item['r2']['pct']:.1f}%)",
         "MILESTONE_PEAK": f"전략종료 마일스톤 카드 (피크 +{item['peak_pct']:.1f}%)",
     }.get(item["variant"], item["variant"])
@@ -2429,8 +2483,8 @@ def build_operator_card_delivery_spec(item: Dict[str, Any]) -> Dict[str, Any]:
     )
     if is_milestone:
         sub_note = f"실시간 스캐너 마일스톤 카드 (SCAN {html.escape(item['scan_utc'])})"
-    elif item["variant"] == "EARLY_R2" and item.get("early_trigger"):
-        sub_note = f"실시간 R2 조기 돌파 X 카드 · 무료채널 12h 유지 (SCAN {html.escape(item['scan_utc'])})"
+    elif item["variant"] in ("EARLY_R2", "EARLY_PEAK") and item.get("early_trigger"):
+        sub_note = f"실시간 조기 돌파/마감 X 카드 · 무료채널 12h 유지 (SCAN {html.escape(item['scan_utc'])})"
     else:
         sub_note = f"실시간 스캐너 감지 알림 · 12시간 지연 공개 (SCAN {html.escape(item['scan_utc'])})"
     meta_header = (
@@ -2494,6 +2548,19 @@ def _send_operator_photo(op_token: str, op_chat_id: str, png_path: str, caption:
     return True
 
 
+def _extract_telegram_retry_after(resp: Any, default_wait: float) -> float:
+    """3-7: Respect Telegram HTTP 429 parameters.retry_after (+1s buffer, capped at 60s)."""
+    if getattr(resp, "status_code", 0) == 429:
+        try:
+            body = resp.json() or {}
+            ra = to_float((body.get("parameters") or {}).get("retry_after"), 0.0)
+            if ra > 0:
+                return min(60.0, max(1.0, ra) + 1.0)
+        except Exception:
+            pass
+    return default_wait
+
+
 def _send_operator_document(
     op_token: str,
     op_chat_id: str,
@@ -2503,7 +2570,7 @@ def _send_operator_document(
     reply_markup: Optional[Dict[str, Any]] = None,
     max_attempts: int = 3,
 ) -> bool:
-    """Send 100% uncompressed lossless 4K original PNG as a Telegram Document with transient-timeout retries."""
+    """Send 100% uncompressed lossless 4K original PNG as a Telegram Document with transient-timeout & 429 retries."""
     data: Dict[str, Any] = {
         "chat_id": str(op_chat_id),
         "caption": caption,
@@ -2513,6 +2580,7 @@ def _send_operator_document(
         data["reply_markup"] = json.dumps(reply_markup, ensure_ascii=False)
     backoffs = (2.0, 5.0, 10.0)
     for attempt in range(1, max(1, int(max_attempts)) + 1):
+        wait_sec = backoffs[min(attempt - 1, len(backoffs) - 1)]
         try:
             with open(png_path, "rb") as fh:
                 resp = requests.post(
@@ -2526,10 +2594,11 @@ def _send_operator_document(
             print(f"[render_x_card_runner] sendDocument attempt {attempt} HTTP {resp.status_code}: {resp.text[:220]}")
             if resp.status_code < 500 and resp.status_code != 429:
                 return False
+            wait_sec = _extract_telegram_retry_after(resp, wait_sec)
         except (requests.exceptions.RequestException, TimeoutError, OSError) as exc:
             print(f"[render_x_card_runner] sendDocument attempt {attempt} error: {exc}")
         if attempt < max_attempts:
-            time.sleep(backoffs[min(attempt - 1, len(backoffs) - 1)])
+            time.sleep(wait_sec)
     return False
 
 
@@ -2550,6 +2619,7 @@ def _send_operator_message(
         payload["reply_markup"] = reply_markup
     backoffs = (2.0, 5.0, 10.0)
     for attempt in range(1, max(1, int(max_attempts)) + 1):
+        wait_sec = backoffs[min(attempt - 1, len(backoffs) - 1)]
         try:
             resp = requests.post(
                 f"https://api.telegram.org/bot{op_token}/sendMessage",
@@ -2561,10 +2631,11 @@ def _send_operator_message(
             print(f"[render_x_card_runner] sendMessage attempt {attempt} HTTP {resp.status_code}: {resp.text[:220]}")
             if resp.status_code < 500 and resp.status_code != 429:
                 return False
+            wait_sec = _extract_telegram_retry_after(resp, wait_sec)
         except (requests.exceptions.RequestException, TimeoutError, OSError) as exc:
             print(f"[render_x_card_runner] sendMessage attempt {attempt} error: {exc}")
         if attempt < max_attempts:
-            time.sleep(backoffs[min(attempt - 1, len(backoffs) - 1)])
+            time.sleep(wait_sec)
     return False
 
 
@@ -2585,10 +2656,11 @@ def run_x_cards_from_payload(payload_path: str, *, dry_run_dir: str = "") -> Dic
     sent = 0
     files: List[str] = []
     errors: List[str] = []
+    allow_synth_run = bool(dry_run_dir) or str(os.getenv("BCS_OFFLINE_TEST") or "").strip() == "1"
     for idx, raw_it in enumerate(raw_items):
         sym_dbg = str((raw_it or {}).get("symbol") or f"item_{idx}") if isinstance(raw_it, dict) else f"item_{idx}"
         try:
-            item = normalize_x_card_item(raw_it, fetch_icon=True)
+            item = normalize_x_card_item(raw_it, fetch_icon=True, allow_synthetic=allow_synth_run)
             fname = f"{idx + 1:02d}_{item['symbol'].lower()}_{item['variant'].lower()}.png"
             png_path = os.path.join(out_dir, fname)
             render_x_card_png(item, png_path)
@@ -2605,9 +2677,14 @@ def run_x_cards_from_payload(payload_path: str, *, dry_run_dir: str = "") -> Dic
                 if _send_operator_document(op_token, op_chat_id, png_path, hd_fname, spec["photo_caption"], spec["reply_markup"]):
                     sent += 1
                     if spec.get("followup_text"):
-                        _send_operator_message(op_token, op_chat_id, spec["followup_text"], spec.get("followup_reply_markup"))
+                        if not _send_operator_message(op_token, op_chat_id, spec["followup_text"], spec.get("followup_reply_markup")):
+                            errors.append(f"{sym_dbg}:followup_send_failed")
                 else:
                     errors.append(f"{sym_dbg}:telegram_send_failed")
+                    # 3-3: Emergency fallback so deferred milestone R2/Closed text+buttons are never silently lost!
+                    if spec.get("followup_text"):
+                        fb_txt = f"⚠️ <b>[카드 PNG 전송 실패 — 아래 텍스트·버튼으로 우선 복구]</b>\n\n{spec['followup_text']}"
+                        _send_operator_message(op_token, op_chat_id, fb_txt, spec.get("followup_reply_markup"))
         except Exception as item_exc:
             err_msg = f"{sym_dbg}:{str(item_exc)[:180]}"
             errors.append(err_msg)

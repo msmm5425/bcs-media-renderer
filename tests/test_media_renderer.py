@@ -881,11 +881,130 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
                 self.assertTrue(rx._send_operator_document("op:tok", "999", str(fake_png), "card_4k.png", "cap"))
                 self.assertEqual(m_post.call_count, 2)
 
-        # Workflow isolation & E-1 commit_sha ref pinning check + bundled local assets
+        # Workflow isolation & E-1 commit_sha ref pinning check + 3-2 per-batch concurrency group + bundled local assets
         wf_x = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "render_x_cards.yml").read_text(encoding="utf-8")
-        self.assertIn("group: bcs-x-cards", wf_x)
+        self.assertIn("group: bcs-x-cards-${{ github.event.client_payload.commit_sha || github.run_id }}", wf_x)
         self.assertIn("client_payload.commit_sha", wf_x)
         self.assertIn("?ref=${PAYLOAD_REF}", wf_x)
+
+        # Tier 1 critical bug/crash/drop regression guards (2-1, 2-2, 2-3, 2-4, 2-5, 2-6, 2-8, 2-9, 3-3, 3-7)
+        # 2-1: Production refuses empty/synthetic candles (< 6 real bars)
+        with self.assertRaises(ValueError):
+            rx.normalize_x_card_item(
+                {"symbol": "NOCANDLEUSDT", "card_type": "RESISTANCE_MAP", "detected_at": det_ts, "ref_price": 1.0, "sl_price": 0.94, "candles_15m": []},
+                fetch_icon=False,
+                allow_synthetic=False,
+            )
+
+        # 2-2: SL*/TP* tickers (SLERF, SLOTH, TPRO, literal SLUSDT) NEVER crash compliance on monogram fallback
+        self.assertEqual(rx._monogram_label("SLERF"), "SLE")
+        self.assertEqual(rx._monogram_label("TPRO"), "TPR")
+        for risky_sym in ("SLERFUSDT", "TPROUSDT", "SLUSDT", "TPUSDT"):
+            it_risky = rx.normalize_x_card_item(
+                {"symbol": risky_sym, "exchange": "BINANCE", "card_type": "RESISTANCE_MAP", "detected_at": det_ts, "ref_price": 1.0, "sl_price": 0.94, "levels": levels, "candles_15m": candles},
+                fetch_icon=False,
+                allow_synthetic=False,
+            )
+            html_risky = rx.build_x_card_html(it_risky)
+            self.assertIn(f"${it_risky['ticker']}", html_risky)
+            post_risky = rx.build_x_card_post_text(it_risky)
+            self.assertIn(risky_sym, post_risky)
+
+        # 2-3 & 2-4: R1-only (or sub-R1 +8.5%) EARLY_PEAK preserves TRUE peak_pct (no R1 inflation!) and checks ONLY reached R levels
+        it_r1_peak = rx.normalize_x_card_item(
+            {
+                "symbol": "R1PEAKUSDT", "exchange": "BINANCE", "card_type": "EARLY_PEAK",
+                "detected_at": det_ts, "closed_at": det_ts + 4 * 3600, "early_trigger": True,
+                "ref_price": 100.0, "sl_price": 94.0, "peak_price_7d": 108.5, "peak_pct_7d": 8.5,
+                "highest_level_crossed": 0,
+                "levels": [{"label": "R1", "price": 110.0, "pct": 10.0}, {"label": "R2", "price": 118.0, "pct": 18.0}, {"label": "R3", "price": 126.0, "pct": 26.0}, {"label": "R4", "price": 135.0, "pct": 35.0}, {"label": "R5", "price": 145.0, "pct": 45.0}],
+                "candles_15m": candles,
+            },
+            fetch_icon=False,
+            allow_synthetic=False,
+        )
+        self.assertEqual(it_r1_peak["peak_pct"], 8.5)
+        self.assertAlmostEqual(it_r1_peak["peak_price"], 108.5, places=4)
+        self.assertEqual(it_r1_peak["highest_lv"], 0)
+        html_r1_peak = rx.build_x_card_html(it_r1_peak)
+        self.assertIn('"highestLv":0', html_r1_peak)
+        self.assertIn("CFG.highestLv >= 2 ? '✓ R2' : 'R2'", html_r1_peak)
+        # 2-6: early_trigger=True on EARLY_PEAK uses Early Peak Close wording (NOT 12h Delayed Release!)
+        sp_ep_early = rx.build_operator_card_delivery_spec(it_r1_peak)
+        self.assertIn("Early Peak Close", sp_ep_early["post_text"])
+        self.assertIn("ahead of our 12h delayed X release", sp_ep_early["post_text"])
+        self.assertIn("조기 전략종료 즉시 카드", sp_ep_early["photo_caption"])
+        self.assertNotIn("12시간 지연 공개", sp_ep_early["photo_caption"])
+
+        # 2-5: >85h hold span switches to 4H candles so T0 & PEAK stay inside chart across 14D lifecycle
+        candles_4h = [[(det_ts - 8 * 14400 + i * 14400) * 1000, 100.0 + i * 0.5, 101.0 + i * 0.5, 99.5 + i * 0.5, 100.5 + i * 0.5, 9000.0] for i in range(48)]
+        it_4h = rx.normalize_x_card_item(
+            {
+                "symbol": "HOLD6DUSDT", "exchange": "BINANCE", "card_type": "MILESTONE_PEAK",
+                "detected_at": det_ts, "closed_at": det_ts + 6 * 86400,
+                "ref_price": 100.0, "sl_price": 94.0, "peak_price_7d": 124.0, "peak_pct_7d": 24.0,
+                "highest_level_crossed": 3, "levels": levels, "candles_15m": candles, "candles_1h": candles[:30], "candles_4h": candles_4h,
+            },
+            fetch_icon=False,
+            allow_synthetic=False,
+        )
+        self.assertEqual(it_4h["tf_label"], "4H")
+        self.assertIn("HOLD6DUSDT · 4H", rx.build_x_card_html(it_4h))
+
+        # 2-8: RESISTANCE_MAP strictly excludes post-T0 candles even when pre-T0 count is between 6 and 15
+        mixed_15m = [[(det_ts - (10 - i) * 900) * 1000, 100.0, 101.0, 99.0, 100.5, 1000.0] for i in range(25)]
+        it_new = rx.normalize_x_card_item(
+            {"symbol": "NEWLISTUSDT", "exchange": "BINANCE", "card_type": "RESISTANCE_MAP", "detected_at": det_ts, "ref_price": 100.0, "sl_price": 94.0, "levels": levels, "candles_15m": mixed_15m},
+            fetch_icon=False,
+            allow_synthetic=False,
+        )
+        self.assertTrue(all(c["time"] <= det_ts + 900 for c in it_new["candles"]))
+        self.assertEqual(len(it_new["candles"]), 12)
+
+        # 2-9: EARLY_R2 without any bar near R2 does NOT draw floating mid-air R2 beacon
+        flat_bars = [[(det_ts - (20 - i) * 900) * 1000, 100.0, 102.0, 99.0, 101.0, 1000.0] for i in range(30)]
+        it_no_r2 = rx.normalize_x_card_item(
+            {"symbol": "GAPUSDT", "exchange": "BINANCE", "card_type": "EARLY_R2", "detected_at": det_ts, "ref_price": 100.0, "sl_price": 94.0, "peak_price_7d": 116.0, "peak_pct_7d": 16.0, "highest_level_crossed": 2, "levels": levels, "candles_15m": flat_bars},
+            fetch_icon=False,
+            allow_synthetic=False,
+        )
+        self.assertIn('"r2HitTime":null', rx.build_x_card_html(it_no_r2))
+
+        # 3-7: HTTP 429 respects Telegram parameters.retry_after (+1s buffer)
+        with tempfile.TemporaryDirectory() as td_429:
+            fake_png429 = Path(td_429) / "c429.png"
+            fake_png429.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 32)
+            resp_429 = mock.MagicMock(status_code=429, text='{"ok":false,"parameters":{"retry_after":19}}')
+            resp_429.json.return_value = {"ok": False, "parameters": {"retry_after": 19}}
+            resp_200 = mock.MagicMock(status_code=200, text="ok")
+            sleeps = []
+            with (
+                mock.patch.object(rx.time, "sleep", side_effect=lambda s: sleeps.append(s)),
+                mock.patch.object(rx.requests, "post", side_effect=[resp_429, resp_200]),
+            ):
+                self.assertTrue(rx._send_operator_document("op:tok", "999", str(fake_png429), "c429.png", "cap"))
+            self.assertEqual(sleeps, [20.0])
+
+        # 3-3: Milestone PNG send failure still delivers emergency followup text+buttons so alert is never lost!
+        with tempfile.TemporaryDirectory() as td_fb:
+            ms_fail_pl = dict(ms_samples[1])
+            ms_fail_pl["followup_alert_text"] = "📍 <b>$4USDT · R2 저항 도달 (+17.5%)</b>"
+            ms_fail_pl["followup_reply_markup"] = {"inline_keyboard": [[{"text": "📋 복사"}], [{"text": "🔍 검색"}], [{"text": "✍️ 작성"}]]}
+            pl_fb = Path(td_fb) / "fb.json"
+            pl_fb.write_text(json.dumps({"items": [ms_fail_pl]}), encoding="utf-8")
+            sent_fb_msgs = []
+            with (
+                mock.patch.dict(os.environ, {"BCS_OFFLINE_TEST": "1", "OPERATOR_BOT_TOKEN": "op:tok", "OPERATOR_CHAT_ID": "999", "OPERATOR_DM_ENABLED": "true"}, clear=False),
+                mock.patch.object(rx, "render_x_card_png", side_effect=lambda _it, p: Path(p).write_bytes(b"\x89PNG\r\n\x1a\n") and p),
+                mock.patch.object(rx, "_send_operator_document", return_value=False),
+                mock.patch.object(rx, "_send_operator_message", side_effect=lambda *a: sent_fb_msgs.append((a[2], a[3])) or True),
+            ):
+                res_fb = rx.run_x_cards_from_payload(str(pl_fb))
+            self.assertEqual(res_fb["sent"], 0)
+            self.assertEqual(len(sent_fb_msgs), 1)
+            self.assertIn("카드 PNG 전송 실패", sent_fb_msgs[0][0])
+            self.assertIn("R2 저항 도달", sent_fb_msgs[0][0])
+            self.assertEqual(len(sent_fb_msgs[0][1]["inline_keyboard"]), 3)
 
         # R-1 (@bcs_scn BIO + X SVG badge across all 3 variants), R-5 (R1 already touched peak note), E-3 (per-item error isolation)
         for v_name in ("RESISTANCE_MAP", "EARLY_R2", "EARLY_PEAK"):
