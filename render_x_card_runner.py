@@ -608,6 +608,14 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
         if variant == "EARLY_R2" and r2_hit_idx is None:
             r2_hit_idx = peak_idx
 
+    x_logo_svg = (
+        '<svg class="cta-x-ico" viewBox="0 0 24 24" aria-hidden="true">'
+        '<path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>'
+        "</svg>"
+    )
+    x_bio_pill_gold = f'<span class="cta-x-pill cta-x-pill-gold">{x_logo_svg}<span>@bcs_scn BIO</span></span>'
+    x_bio_pill_dark = f'<span class="cta-x-pill cta-x-pill-dark">{x_logo_svg}<span>@bcs_scn BIO</span></span>'
+
     # Status pill, canvas ambient glow, outer A-2 metallic frame, brand strip right metric, pro 2-line bento cards, CTA
     header_handle_html = ""
     if variant == "EARLY_R2":
@@ -630,11 +638,12 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
         ]
         cta_cls = "cta-outline-gold"
         cta_html = (
+            f'<span class="cta-left-grp">'
             f'<span class="cta-chip">R3–R5 +{r5["pct"]:.0f}%</span>'
             f'<span class="cta-arrow">→</span>'
             f'<span class="cta-white-txt">Live Dashboard</span>'
-            f'<span class="cta-sep">·</span>'
-            f'<span class="cta-gold-txt">@bcs_scn</span>'
+            f"</span>"
+            f"{x_bio_pill_gold}"
         )
     elif variant == "EARLY_PEAK":
         canvas_glow_cls = "glow-gold"
@@ -654,7 +663,10 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
             ("RANGE RATIO", f"{item['range_ratio']:.1f}×", "MOVE / FLOOR", "bcard-gold", "acc-gold", "val-gold", "mp-gold-strong"),
         ]
         cta_cls = "cta-solid-gold"
-        cta_html = '<span>100% Logged · Live Dashboard · @bcs_scn</span>'
+        cta_html = (
+            '<span class="cta-left-grp"><span class="cta-dark-txt">100% Logged · Live Dashboard</span></span>'
+            f"{x_bio_pill_dark}"
+        )
     else:
         canvas_glow_cls = "glow-gold"
         frame_cls = "frame-gold"
@@ -674,11 +686,12 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
         ]
         cta_cls = "cta-outline-gold"
         cta_html = (
+            f'<span class="cta-left-grp">'
             f'<span class="cta-chip">R3–R5 +{r5["pct"]:.0f}%</span>'
             f'<span class="cta-arrow">→</span>'
             f'<span class="cta-white-txt">Live Dashboard</span>'
-            f'<span class="cta-sep">·</span>'
-            f'<span class="cta-gold-txt">@bcs_scn</span>'
+            f"</span>"
+            f"{x_bio_pill_gold}"
         )
 
     def _bval_size_cls(v_str: str) -> str:
@@ -1658,16 +1671,22 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   }}
   .cta-bar {{
     border-radius: 14px;
-    padding: 15px 20px;
+    padding: 11px 18px;
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 12px;
+    justify-content: space-between;
+    gap: 14px;
     font-family: 'Plus Jakarta Sans', sans-serif;
-    font-size: 26px;
+    font-size: 25px;
     font-weight: 800;
     letter-spacing: 0.1px;
     white-space: nowrap;
+  }}
+  .cta-left-grp {{
+    display: inline-flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
   }}
   .cta-outline-gold {{
     background: linear-gradient(90deg, rgba(251,191,36,0.18), rgba(251,191,36,0.32) 50%, rgba(251,191,36,0.18));
@@ -1677,11 +1696,11 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
   .cta-chip {{
     font-family: 'JetBrains Mono', monospace;
     font-variant-numeric: tabular-nums;
-    font-size: 23px;
+    font-size: 22.5px;
     font-weight: 800;
     color: #070A10;
     background: linear-gradient(180deg, #FEF08A 0%, #FBBF24 100%);
-    padding: 6px 15px;
+    padding: 7px 14px;
     border-radius: 9px;
     letter-spacing: 0.1px;
   }}
@@ -1690,9 +1709,39 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     border: none;
     color: #070A10;
     font-weight: 800;
-    font-size: 26px;
-    padding: 15px 22px;
+    font-size: 25px;
+    padding: 11px 18px;
     box-shadow: 0 6px 28px rgba(251,191,36,0.48), inset 0 1.5px 0 rgba(255,255,255,0.72);
+  }}
+  .cta-dark-txt {{ color: #070A10; font-weight: 800; letter-spacing: -0.1px; }}
+  .cta-x-pill {{
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 18px;
+    border-radius: 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 25px;
+    font-weight: 800;
+    letter-spacing: 0.25px;
+    flex-shrink: 0;
+  }}
+  .cta-x-pill-gold {{
+    background: linear-gradient(180deg, #FFFBEB 0%, #FDE047 52%, #F59E0B 100%);
+    color: #070A10;
+    box-shadow: 0 3px 16px rgba(251,191,36,0.55), inset 0 1px 0 rgba(255,255,255,0.78);
+  }}
+  .cta-x-pill-dark {{
+    background: linear-gradient(180deg, #162138 0%, #09101E 100%);
+    color: #FEF08A;
+    border: 2px solid rgba(255,251,235,0.85);
+    box-shadow: 0 4px 18px rgba(7,10,16,0.45);
+  }}
+  .cta-x-ico {{
+    width: 24px;
+    height: 24px;
+    display: block;
+    flex-shrink: 0;
   }}
   .cta-gold-txt {{ color: #FEF08A; font-weight: 800; }}
   .cta-arrow {{ color: #FDE047; font-weight: 800; }}
@@ -2368,7 +2417,16 @@ def build_operator_card_delivery_spec(item: Dict[str, Any]) -> Dict[str, Any]:
         "MILESTONE_PEAK": f"전략종료 마일스톤 카드 (피크 +{item['peak_pct']:.1f}%)",
     }.get(item["variant"], item["variant"])
 
-    r1_note = " · (R1 이미 터치)" if item.get("r1_already_touched") else ""
+    r1_note = (
+        f" · (12h 내 R1 이미 도달 · 피크 +{item['peak_pct']:.1f}%)"
+        if item.get("r1_already_touched")
+        else ""
+    )
+    r1_detail_line = (
+        f"\n📌 <i>12시간 내 이미 R1 돌파 이력(피크 +{item['peak_pct']:.1f}%) · 무료채널엔 포착+R1 답글 동시 발송됨</i>"
+        if item.get("r1_already_touched")
+        else ""
+    )
     if is_milestone:
         sub_note = f"실시간 스캐너 마일스톤 카드 (SCAN {html.escape(item['scan_utc'])})"
     elif item["variant"] == "EARLY_R2" and item.get("early_trigger"):
@@ -2377,7 +2435,7 @@ def build_operator_card_delivery_spec(item: Dict[str, Any]) -> Dict[str, Any]:
         sub_note = f"실시간 스캐너 감지 알림 · 12시간 지연 공개 (SCAN {html.escape(item['scan_utc'])})"
     meta_header = (
         f"🃏 <b>${html.escape(item['ticker'])} ({html.escape(item['exchange'])})</b> · <b>{html.escape(variant_ko)}</b>{r1_note}\n"
-        f"<i>{sub_note} · 무손실 4K {CARD_OUTPUT_WIDTH}×{CARD_OUTPUT_HEIGHT} PNG</i>"
+        f"<i>{sub_note} · 무손실 4K {CARD_OUTPUT_WIDTH}×{CARD_OUTPUT_HEIGHT} PNG</i>{r1_detail_line}"
     )
 
     if is_milestone:
@@ -2526,27 +2584,36 @@ def run_x_cards_from_payload(payload_path: str, *, dry_run_dir: str = "") -> Dic
     rendered = 0
     sent = 0
     files: List[str] = []
+    errors: List[str] = []
     for idx, raw_it in enumerate(raw_items):
-        item = normalize_x_card_item(raw_it, fetch_icon=True)
-        fname = f"{idx + 1:02d}_{item['symbol'].lower()}_{item['variant'].lower()}.png"
-        png_path = os.path.join(out_dir, fname)
-        render_x_card_png(item, png_path)
-        rendered += 1
-        files.append(png_path)
+        sym_dbg = str((raw_it or {}).get("symbol") or f"item_{idx}") if isinstance(raw_it, dict) else f"item_{idx}"
+        try:
+            item = normalize_x_card_item(raw_it, fetch_icon=True)
+            fname = f"{idx + 1:02d}_{item['symbol'].lower()}_{item['variant'].lower()}.png"
+            png_path = os.path.join(out_dir, fname)
+            render_x_card_png(item, png_path)
+            rendered += 1
+            files.append(png_path)
 
-        if dry_run_dir:
-            continue
-        if op_dm_enabled and op_token and op_chat_id:
-            if idx > 0:
-                time.sleep(1.2)
-            spec = build_operator_card_delivery_spec(item)
-            hd_fname = f"{item['symbol']}_{item['variant']}_{CARD_OUTPUT_WIDTH}x{CARD_OUTPUT_HEIGHT}_4K.png"
-            if _send_operator_document(op_token, op_chat_id, png_path, hd_fname, spec["photo_caption"], spec["reply_markup"]):
-                sent += 1
-                if spec.get("followup_text"):
-                    _send_operator_message(op_token, op_chat_id, spec["followup_text"], spec.get("followup_reply_markup"))
+            if dry_run_dir:
+                continue
+            if op_dm_enabled and op_token and op_chat_id:
+                if sent > 0:
+                    time.sleep(1.2)
+                spec = build_operator_card_delivery_spec(item)
+                hd_fname = f"{item['symbol']}_{item['variant']}_{CARD_OUTPUT_WIDTH}x{CARD_OUTPUT_HEIGHT}_4K.png"
+                if _send_operator_document(op_token, op_chat_id, png_path, hd_fname, spec["photo_caption"], spec["reply_markup"]):
+                    sent += 1
+                    if spec.get("followup_text"):
+                        _send_operator_message(op_token, op_chat_id, spec["followup_text"], spec.get("followup_reply_markup"))
+                else:
+                    errors.append(f"{sym_dbg}:telegram_send_failed")
+        except Exception as item_exc:
+            err_msg = f"{sym_dbg}:{str(item_exc)[:180]}"
+            errors.append(err_msg)
+            print(f"[render_x_card_runner] isolated item error ({err_msg})")
 
-    return {"ok": True, "rendered": rendered, "sent": sent, "files": files}
+    return {"ok": rendered > 0 or not raw_items, "rendered": rendered, "sent": sent, "files": files, "errors": errors}
 
 
 def main() -> None:

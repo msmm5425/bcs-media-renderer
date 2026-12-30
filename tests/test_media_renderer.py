@@ -881,9 +881,50 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
                 self.assertTrue(rx._send_operator_document("op:tok", "999", str(fake_png), "card_4k.png", "cap"))
                 self.assertEqual(m_post.call_count, 2)
 
-        # Workflow isolation check & bundled local assets
+        # Workflow isolation & E-1 commit_sha ref pinning check + bundled local assets
         wf_x = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "render_x_cards.yml").read_text(encoding="utf-8")
         self.assertIn("group: bcs-x-cards", wf_x)
+        self.assertIn("client_payload.commit_sha", wf_x)
+        self.assertIn("?ref=${PAYLOAD_REF}", wf_x)
+
+        # R-1 (@bcs_scn BIO + X SVG badge across all 3 variants), R-5 (R1 already touched peak note), E-3 (per-item error isolation)
+        for v_name in ("RESISTANCE_MAP", "EARLY_R2", "EARLY_PEAK"):
+            sample_v = dict(ms_samples[0], card_type=v_name, highest_level_crossed=1 if v_name == "RESISTANCE_MAP" else 2, peak_pct_7d=11.4 if v_name == "RESISTANCE_MAP" else 32.0)
+            norm_v = rx.normalize_x_card_item(sample_v, fetch_icon=False)
+            html_v = rx.build_x_card_html(norm_v)
+            self.assertIn("cta-x-pill", html_v)
+            self.assertIn("@bcs_scn BIO", html_v)
+            self.assertIn("cta-x-ico", html_v)
+            if v_name == "RESISTANCE_MAP":
+                spec_r1 = rx.build_operator_card_delivery_spec(norm_v)
+                self.assertIn("12h 내 R1 이미 도달", spec_r1["photo_caption"])
+                self.assertIn("+11.4%", spec_r1["photo_caption"])
+
+        with tempfile.TemporaryDirectory() as td_iso:
+            pl_iso = Path(td_iso) / "iso.json"
+            pl_iso.write_text(json.dumps({"items": [{"symbol": "BADUSDT"}, ms_samples[0]]}), encoding="utf-8")
+            render_calls = []
+
+            def _fake_render(it_arg, p_arg):
+                render_calls.append(it_arg["symbol"])
+                if it_arg["symbol"] == "BADUSDT":
+                    raise RuntimeError("simulated corrupt candle payload")
+                Path(p_arg).write_bytes(b"\x89PNG\r\n\x1a\n")
+                return p_arg
+
+            with (
+                mock.patch.dict(os.environ, {"BCS_OFFLINE_TEST": "1", "OPERATOR_BOT_TOKEN": "op:tok", "OPERATOR_CHAT_ID": "999", "OPERATOR_DM_ENABLED": "true"}, clear=False),
+                mock.patch.object(rx, "render_x_card_png", side_effect=_fake_render),
+                mock.patch.object(rx, "_send_operator_document", return_value=True) as m_doc_iso,
+            ):
+                res_iso = rx.run_x_cards_from_payload(str(pl_iso))
+            self.assertTrue(res_iso["ok"])
+            self.assertEqual(res_iso["rendered"], 1)
+            self.assertEqual(res_iso["sent"], 1)
+            self.assertEqual(m_doc_iso.call_count, 1)
+            self.assertEqual(len(res_iso["errors"]), 1)
+            self.assertIn("BADUSDT", res_iso["errors"][0])
+
         root_assets = Path(__file__).resolve().parent.parent / "assets"
         self.assertTrue((root_assets / "bull_logo.png").exists())
         self.assertTrue((root_assets / "bull_logo.svg").exists())
