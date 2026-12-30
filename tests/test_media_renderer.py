@@ -997,7 +997,7 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
                 mock.patch.dict(os.environ, {"BCS_OFFLINE_TEST": "1", "OPERATOR_BOT_TOKEN": "op:tok", "OPERATOR_CHAT_ID": "999", "OPERATOR_DM_ENABLED": "true"}, clear=False),
                 mock.patch.object(rx, "render_x_card_png", side_effect=lambda _it, p: Path(p).write_bytes(b"\x89PNG\r\n\x1a\n") and p),
                 mock.patch.object(rx, "_send_operator_document", return_value=False),
-                mock.patch.object(rx, "_send_operator_message", side_effect=lambda *a: sent_fb_msgs.append((a[2], a[3])) or True),
+                mock.patch.object(rx, "_send_operator_message", side_effect=lambda *a, **kw: sent_fb_msgs.append((a[2], a[3] if len(a) > 3 else kw.get("reply_markup"))) or True),
             ):
                 res_fb = rx.run_x_cards_from_payload(str(pl_fb))
             self.assertEqual(res_fb["sent"], 0)
