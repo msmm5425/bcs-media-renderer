@@ -1219,6 +1219,7 @@ def build_cinema_x_post(mode: str, bundle: Dict[str, Any], items: List[Dict[str,
             f"🏁 TOP 4 Strategy Closed Peak Replay ({date_str})\n\n"
             + "\n".join(lines)
             + f"\n\nReal candle replay from detection Ref to Peak via {WATERMARK_HANDLE}.\n"
+            "Free trial event is now live.\n"
             f"{tag1} #Crypto\n\n"
             "Automated technical scan archive only. Not financial advice (NFA)."
         )
@@ -1232,6 +1233,7 @@ def build_cinema_x_post(mode: str, bundle: Dict[str, Any], items: List[Dict[str,
             f"• Top 2 Peak Moves: {t_str}\n"
             f"• 2 Invalidation Reviews: {s_str}\n\n"
             f"Full candle replay & 24H post-invalidation path via {WATERMARK_HANDLE}.\n"
+            "Free trial event is now live.\n"
             "#Crypto #Altcoins\n\n"
             "Automated 7-day technical scanner archive only. Not financial advice (NFA)."
         )

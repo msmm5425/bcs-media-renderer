@@ -475,6 +475,9 @@ def normalize_x_card_item(
     }
 
 
+FREE_TRIAL_EVENT_LINE = "Free trial event is now live."
+
+
 def _shrink_x_post_to_intent_limit(post: str, ticker: str, symbol: str, ref_s: str, inv_s: str) -> str:
     """Ensure x.com/intent/tweet?text=... encoded URL stays <= X_INTENT_URL_MAX_BYTES."""
     base_prefix = "https://x.com/intent/tweet?text="
@@ -482,7 +485,7 @@ def _shrink_x_post_to_intent_limit(post: str, ticker: str, symbol: str, ref_s: s
     if len((base_prefix + urllib.parse.quote(txt, safe="")).encode("utf-8")) <= X_INTENT_URL_MAX_BYTES:
         return txt
 
-    # Progressive safe shrink while preserving YouTube criteria note & NFA
+    # Progressive safe shrink while preserving free trial note & NFA
     lines = [ln for ln in txt.splitlines()]
     compact = "\n".join(ln for ln in lines if "Full 12h delayed feed" not in ln and "daily market briefings" not in ln).strip()
     if len((base_prefix + urllib.parse.quote(compact, safe="")).encode("utf-8")) <= X_INTENT_URL_MAX_BYTES:
@@ -492,8 +495,8 @@ def _shrink_x_post_to_intent_limit(post: str, ticker: str, symbol: str, ref_s: s
     short_fb = (
         f"${ticker} ({symbol}) — Real-Time Scanner Alert · 12h Delayed Release\n"
         f"Ref: {ref_s} | Invalidation: {inv_s}\n"
-        "Check our upcoming YouTube peak recap video for exact scanner detection criteria.\n"
-        "Guide → @bcs_scn bio. NFA."
+        "Need real-time alerts? → Check @bcs_scn bio.\n"
+        f"{FREE_TRIAL_EVENT_LINE} NFA."
     )
     return short_fb
 
@@ -525,22 +528,22 @@ def build_x_card_post_text(item: Dict[str, Any]) -> str:
                 f"${ticker} ({sym}) — R{highest_lv} Resistance Reached (Peak +{peak_pct:.1f}%)\n\n"
                 f"Scan Ref: {ref_s} → Cleared R2 ({r2_s}) · Peak +{peak_pct:.1f}% | Invalidation: {inv_s} (Intact)\n\n"
                 f"Tracking R3–R5 Extended Map (up to +{r5['pct']:.1f}%) live on Bull Engine Dashboard — real-time access guide in our free Telegram (@bcs_scn bio).\n"
-                "Be sure to check our upcoming YouTube peak recap video for the exact scanner detection criteria. NFA."
+                f"{FREE_TRIAL_EVENT_LINE} NFA."
             )
         else:
             post = (
                 f"${ticker} ({sym}) — R2 Resistance Reached (+{r2['pct']:.1f}%)\n\n"
                 f"Scan Ref: {ref_s} → R2: {r2_s} | Invalidation: {inv_s} (Intact)\n\n"
                 f"Tracking R3–R5 Extended Map (up to +{r5['pct']:.1f}%) live on Bull Engine Dashboard — real-time access guide in our free Telegram (@bcs_scn bio).\n"
-                "Be sure to check our upcoming YouTube peak recap video for the exact scanner detection criteria. NFA."
+                f"{FREE_TRIAL_EVENT_LINE} NFA."
             )
     elif variant == "MILESTONE_PEAK":
         post = (
             f"${ticker} ({sym}) — Strategy Closed · Peak +{item['peak_pct']:.1f}%\n\n"
             f"Scan Ref: {ref_s} → Peak: {peak_s} ({item['max_r_cleared']}) | Hold: {item['hold_time']}\n"
             f"Initial Invalidation: {inv_s} (Logged)\n\n"
-            "Be sure to check our upcoming YouTube peak recap video for the exact scanner detection criteria.\n"
-            "Full 12h delayed archive & real-time access guide → @bcs_scn bio. NFA."
+            "Full 12h delayed archive & real-time access guide → @bcs_scn bio.\n"
+            f"{FREE_TRIAL_EVENT_LINE} NFA."
         )
     elif variant == "EARLY_R2":
         if is_r3_plus_jump:
@@ -569,7 +572,7 @@ def build_x_card_post_text(item: Dict[str, Any]) -> str:
             hdr
             + mid_line
             + "Missed this move? No worries—full R3–R5 Live Dashboard & real-time access guide are in our free Telegram (@bcs_scn bio).\n"
-            "Be sure to check our upcoming YouTube peak recap video for the exact scanner detection criteria. NFA."
+            f"{FREE_TRIAL_EVENT_LINE} NFA."
         )
     elif variant == "EARLY_PEAK":
         # 2-6: Distinguish <12h immediate Early Peak Close from T0+12h delayed release
@@ -586,7 +589,7 @@ def build_x_card_post_text(item: Dict[str, Any]) -> str:
             hdr_pk
             + f"Scan Ref: {ref_s} → Peak: {peak_s} ({item['max_r_cleared']}) | Initial Invalidation: {inv_s}\n\n"
             "Missed this move? No worries—full 12h delayed archive & real-time access guide are in our free Telegram (@bcs_scn bio).\n"
-            "Be sure to check our upcoming YouTube peak recap video for the exact scanner detection criteria. NFA."
+            f"{FREE_TRIAL_EVENT_LINE} NFA."
         )
     else:
         post = (
@@ -597,8 +600,8 @@ def build_x_card_post_text(item: Dict[str, Any]) -> str:
             f"• R1: {r1_s} (+{r1['pct']:.1f}% · {r1['r_mult']:.1f}R)\n"
             f"• R2: {r2_s} (+{r2['pct']:.1f}% · {r2['r_mult']:.1f}R)\n"
             f"• R3–R5 Extended Map (up to +{r5['pct']:.1f}%): Bull Engine Live Dashboard (real-time access guide in our free Telegram)\n\n"
-            "Be sure to check our upcoming YouTube peak recap video for the exact scanner detection criteria.\n"
-            "Full 12h delayed feed & daily market briefings → @bcs_scn bio.\n\n"
+            "Need real-time alerts? → Check @bcs_scn bio.\n"
+            f"{FREE_TRIAL_EVENT_LINE}\n\n"
             "Scanner data output simulation only. Not financial advice (NFA)."
         )
 

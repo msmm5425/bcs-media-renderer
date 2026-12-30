@@ -26,7 +26,8 @@ FREE_TELEGRAM_URL = (
     os.getenv("FREE_CHANNEL_URL", "").strip()
     or "https://t.me/bcs_scn_247"
 )
-YOUTUBE_SOCIAL_LINKS_EN = f"Telegram Free Review Channel: {FREE_TELEGRAM_URL}"
+FREE_TRIAL_EVENT_LINE = "Free trial event is now live."
+YOUTUBE_SOCIAL_LINKS_EN = f"Telegram Free Review Channel: {FREE_TELEGRAM_URL}\n{FREE_TRIAL_EVENT_LINE}"
 RUMBLE_SOCIAL_LINKS_EN = YOUTUBE_SOCIAL_LINKS_EN
 COPY_PAGE_BASE_URL = os.getenv("BCS_COPY_PAGE_URL", "").strip()
 COUNTRY_BUTTON_LABELS = {
@@ -1493,7 +1494,10 @@ def build_signal_youtube_meta_dict(recipe_doc, langs=SIGNAL_YOUTUBE_ACTIVE_LANGS
         norm_k = yt_bcp47_to_internal_key(lang_key)
         blk = dict(all_meta.get(norm_k) or all_meta.get(lang_key) or all_meta["en"])
         blk["title"] = clamp_upload_title(sanitize_resistance_copy(blk["title"]), UPLOAD_TITLE_MAX_LEN)
-        blk["description"] = sanitize_resistance_copy(blk["description"])
+        desc_s = sanitize_resistance_copy(blk["description"])
+        if FREE_TELEGRAM_URL not in desc_s:
+            desc_s = f"{desc_s}\n\n{YOUTUBE_SOCIAL_LINKS_EN}"
+        blk["description"] = desc_s
         assert_zero_tip_text(blk["title"])
         assert_zero_tip_text(blk["description"])
         if norm_k == "zh_tw" and contains_simplified_cn(blk["title"] + blk["description"]):
@@ -2331,6 +2335,7 @@ def build_youtube_meta_i18n_json_payload(
     locale_mode=None,
     category_id="27",
     upload_category="capture",
+    is_shorts=False,
 ):
     """YouTube Data API v3 무인 업로드용 구조화 JSON 스키마 생성 (UTF-8 무-BOM · 한국어 이중 차단)."""
     mode_eff = str(locale_mode if locale_mode is not None else os.getenv("YT_LOCALE_MODE", "growth") or "growth").strip().lower()
@@ -2374,6 +2379,7 @@ def build_youtube_meta_i18n_json_payload(
     return {
         "upload_key": str(upload_key or "").strip(),
         "upload_category": str(upload_category or "capture").strip().lower(),
+        "is_shorts": bool(is_shorts),
         "symbol": str(symbol or "BCS").upper().strip(),
         "video_path": str(video_path or ""),
         "thumbnail_path": str(thumbnail_path or ""),
@@ -2632,6 +2638,149 @@ def build_capture_pack_youtube_meta_dict(pack_items, pack_chapters, langs=None, 
             "tags": tags,
         }
     return selected
+
+
+def _clean_shorts_meta_text(text, *, ensure_shorts_tag=False):
+    """Enforce zero TP, zero SL, zero Bybit-only wording on YouTube Shorts metadata."""
+    s = sanitize_resistance_copy(str(text or ""))
+    s = re.sub(r"\bRegret\s*2\s*SL\b", "2 Invalidation Reviews", s, flags=re.IGNORECASE)
+    s = re.sub(r"\b2\s*Regret\s*SL\b", "2 Invalidations", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bSL\b", "Invalidation", s)
+    s = (
+        s.replace("#Bybit", "#Crypto")
+        .replace("#バイビット", "#仮想通貨")
+        .replace("#بايبت", "#كريبتو")
+        .replace("Bybit", "Crypto")
+        .replace("バイビット", "仮想通貨")
+        .replace("بايبت", "كريبتو")
+    )
+    if ensure_shorts_tag and "#shorts" not in s.lower():
+        if "\n#" in s:
+            head, tail = s.split("\n#", 1)
+            s = f"{head}\n#Shorts #{tail}"
+        else:
+            s = f"{s.rstrip()}\n\n#Shorts"
+    return s
+
+
+def build_shorts_capture_youtube_meta_dict(item_doc, langs=None):
+    """
+    Build 1-coin 12h-delayed 2K YouTube Shorts metadata (EN + 14 active localizations).
+    - Strictly includes #Shorts, 12h Delayed, #Crypto (zero #Bybit), ZERO TP/SL/Hangul/tips.
+    - Includes Telegram Free Review Channel + Free trial event line across all languages.
+    """
+    base = _base_coin(item_doc.get("base_coin") or item_doc.get("ticker") or item_doc.get("symbol"))
+    symbol = str(item_doc.get("symbol") or f"{base}USDT").upper()
+    price = to_float(item_doc.get("entry_price") or item_doc.get("ref_price") or item_doc.get("price"), 1.0)
+    ref_s = _fmt_price_local(price)
+    raw_lvs = list(item_doc.get("levels") or item_doc.get("display_tps") or [])
+    r5_pct = to_float(raw_lvs[4].get("pct"), 0.0) if len(raw_lvs) >= 5 and isinstance(raw_lvs[4], dict) else 0.0
+    r5_px_s = (
+        str(raw_lvs[4].get("price_str") or _fmt_price_local(to_float(raw_lvs[4].get("price"), price)))
+        if len(raw_lvs) >= 5 and isinstance(raw_lvs[4], dict)
+        else _fmt_price_local(price)
+    )
+    req_langs = list(langs) if langs else ["en"] + list(get_active_yt_localization_locales())
+    # Reuse 14-lang capture structure then adapt cleanly for 1-coin 12h-delayed Shorts
+    base_meta = build_signal_youtube_meta_dict(
+        {
+            "symbol": symbol,
+            "base_coin": base,
+            "price": price,
+            "entry_low": price,
+            "entry_high": price,
+            "display_tps": raw_lvs if len(raw_lvs) >= 5 else [
+                {"pct": 0.0, "price_str": ref_s},
+                {"pct": 0.0, "price_str": ref_s},
+                {"pct": 0.0, "price_str": ref_s},
+                {"pct": 0.0, "price_str": ref_s},
+                {"pct": r5_pct, "price_str": r5_px_s},
+            ],
+            "chapters": [],
+        },
+        langs=req_langs,
+    )
+    out = {}
+    for lc, blk in base_meta.items():
+        if is_blocked_yt_locale(lc):
+            continue
+        ikey = yt_bcp47_to_internal_key(lc)
+        if ikey == "en":
+            r5_part = f" · R5 +{r5_pct:.1f}%" if r5_pct > 0 else ""
+            title = clamp_upload_title(
+                f"${base} ({symbol}) 12h Delayed Scan{r5_part} #Shorts | {BRAND_NAME}",
+                UPLOAD_TITLE_MAX_LEN,
+            )
+            desc = (
+                f"🔺 {BRAND_FULL} ({BRAND_NAME}) — 12h Delayed Scanner Release\n\n"
+                f"${base} ({symbol})\n"
+                f"- Scan Reference: {ref_s} USDT (12h delayed)\n"
+                + (f"- Extended Reference (R5): +{r5_pct:.1f}% ({r5_px_s})\n" if r5_pct > 0 else "")
+                + "\nWatch the full R1–R5 resistance map inside this Short!\n\n"
+                f"{YOUTUBE_SOCIAL_LINKS_EN}\n\n"
+                f"#{base} #Shorts #Crypto #Altcoin #CryptoScanner #ChartAnalysis #BCS\n\n"
+                f"{_clean_shorts_meta_text(RUMBLE_DISCLAIMER_EN_COPY)} (NFA) Follow {WATERMARK_HANDLE}."
+            )
+            tags = [base, symbol, "Shorts", "Crypto", "Altcoin", "CryptoScanner", BRAND_NAME]
+        else:
+            raw_t = _clean_shorts_meta_text(blk.get("title", "")).replace("Live Detection", "12h Delayed Scan")
+            if "#shorts" not in raw_t.lower() and len(raw_t) + 8 <= UPLOAD_TITLE_MAX_LEN:
+                raw_t = raw_t.replace(f" | {BRAND_NAME}", f" #Shorts | {BRAND_NAME}") if f" | {BRAND_NAME}" in raw_t else f"{raw_t} #Shorts"
+            title = clamp_upload_title(raw_t, UPLOAD_TITLE_MAX_LEN)
+            desc = _clean_shorts_meta_text(blk.get("description", ""), ensure_shorts_tag=True)
+            if "12h" not in desc.lower():
+                desc = f"⏱️ 12h Delayed Scanner Release\n\n{desc}"
+            if FREE_TELEGRAM_URL not in desc:
+                desc = f"{desc}\n\n{YOUTUBE_SOCIAL_LINKS_EN}"
+            tags = [
+                _clean_shorts_meta_text(str(t))
+                for t in (blk.get("tags") or [])
+                if str(t).strip()
+            ]
+            if "Shorts" not in tags:
+                tags.append("Shorts")
+        assert_zero_tip_text(title)
+        assert_zero_tip_text(desc)
+        out[lc] = {
+            "yt_code": normalize_yt_bcp47_code(lc),
+            "title": title,
+            "description": desc,
+            "tags": tags,
+        }
+    return out
+
+
+def prepare_report_shorts_youtube_meta(report_bundle, mode="top4", langs=None):
+    """Build 14-lang YouTube Shorts metadata for Stage 2 (TOP 4) and Stage 3 (Weekly TOP 2 + 2 Invalidation)."""
+    req_langs = list(langs) if langs else ["en"] + list(get_active_yt_localization_locales())
+    raw = build_report_youtube_meta_dict(report_bundle, mode=mode, langs=req_langs)
+    out = {}
+    for lc, blk in raw.items():
+        if is_blocked_yt_locale(lc):
+            continue
+        t_clean = _clean_shorts_meta_text(blk.get("title", ""))
+        if "#shorts" not in t_clean.lower() and len(t_clean) + 8 <= UPLOAD_TITLE_MAX_LEN:
+            t_clean = t_clean.replace(f" | {BRAND_NAME}", f" #Shorts | {BRAND_NAME}") if f" | {BRAND_NAME}" in t_clean else f"{t_clean} #Shorts"
+        t_clean = clamp_upload_title(t_clean, UPLOAD_TITLE_MAX_LEN)
+        d_clean = _clean_shorts_meta_text(blk.get("description", ""), ensure_shorts_tag=True)
+        if FREE_TELEGRAM_URL not in d_clean:
+            d_clean = f"{d_clean}\n\n{YOUTUBE_SOCIAL_LINKS_EN}"
+        tags = [
+            _clean_shorts_meta_text(str(t))
+            for t in (blk.get("tags") or [])
+            if str(t).strip()
+        ]
+        if "Shorts" not in tags:
+            tags.append("Shorts")
+        assert_zero_tip_text(t_clean)
+        assert_zero_tip_text(d_clean)
+        out[lc] = {
+            **blk,
+            "title": t_clean,
+            "description": d_clean,
+            "tags": tags,
+        }
+    return out
 
 
 def write_youtube_meta_i18n_json(payload, out_path):

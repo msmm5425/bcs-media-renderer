@@ -25,6 +25,8 @@ def test_stage1_copy_option_2a_zero_forbidden_terms():
     exit_seg = next(s for s in segments if s["key"] == "exit")
     assert "telegram" in exit_seg["tts_en"].lower()
     assert "@bcs_scn_247" in exit_seg["sub_en"]
+    assert "free trial event live" in exit_seg["sub_en"].lower()
+    assert "free trial event is now live" in exit_seg["tts_en"].lower()
 
 
 def test_stage1_spoken_price_trims_trailing_zeros():

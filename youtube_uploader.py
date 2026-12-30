@@ -86,17 +86,17 @@ def get_yt_locale_mode() -> str:
 
 def get_yt_daily_max_uploads() -> int:
     try:
-        return max(1, int(os.getenv("YT_DAILY_MAX_UPLOADS", "7") or 7))
+        return max(1, int(os.getenv("YT_DAILY_MAX_UPLOADS", "50") or 50))
     except Exception:
-        return 7
+        return 50
 
 
 def get_yt_capture_daily_max_uploads() -> int:
-    """6시간 합본 포착 영상 전용 일일 상한(기본 4편 -> 잔여 3편은 수익 TOP 3·월요 주간 결산 전용 버퍼 보존)."""
+    """포착 쇼츠 일일 상한 (현행 YouTube API v3 분리 풀: videos.insert 100편/일 · 공용 풀 0유닛, 기본 L-2=50편)."""
     try:
-        return max(1, int(os.getenv("YT_CAPTURE_DAILY_MAX_UPLOADS", "4") or 4))
+        return max(1, int(os.getenv("YT_CAPTURE_DAILY_MAX_UPLOADS", "50") or 50))
     except Exception:
-        return 4
+        return 50
 
 
 def get_yt_daily_max_units() -> int:
@@ -714,8 +714,17 @@ def upload_from_meta_json(
             result.update({"ok": True, "skipped": True, "fallback": False, "reason": "duplicate_upload_key"})
             return result
 
+        has_thumb_file = bool(thumb_path and os.path.exists(thumb_path) and os.path.getsize(thumb_path) > 0)
+        sub_map_pre = filter_subtitle_map(raw_subs, allowed_locales=YT_SUBTITLE_LOCALES)
+        is_shorts_upload = bool(meta.get("is_shorts")) or (not has_thumb_file and not sub_map_pre)
+        needed_general_units = (
+            YT_UNIT_VIDEO_UPDATE
+            + (YT_UNIT_THUMBNAIL_SET if has_thumb_file else 0)
+            + (YT_UNIT_CAPTION_INSERT * len(sub_map_pre))
+        )
+
         capture_cap_hit = (upload_category == "capture") and (q_state["capture_uploads"] >= max_capture_uploads)
-        if capture_cap_hit or q_state["uploads"] >= max_uploads or (q_state["general_units"] + YT_PRECHECK_RESERVE_UNITS) > max_units:
+        if capture_cap_hit or q_state["uploads"] >= max_uploads or (q_state["general_units"] + needed_general_units) > max_units:
             reason_msg = (
                 f"daily_quota_limit (category={upload_category}, capture={q_state['capture_uploads']}/{max_capture_uploads}, "
                 f"uploads={q_state['uploads']}/{max_uploads}, units={q_state['general_units']}/{max_units})"
@@ -724,8 +733,8 @@ def upload_from_meta_json(
             disp_sym_limit = "BCS_TOP4" if str(symbol).strip().upper() == "BCS_TOP3" else symbol
             _send_yt_telegram_report(
                 f"ℹ️ <b>[YouTube 일일 포착 한도 도달 · 업로드 보류]</b> ({disp_sym_limit})\n"
-                f"• PT 기준 누적: 전체 {q_state['uploads']}/{max_uploads}편 (포착 합본 {q_state['capture_uploads']}/{max_capture_uploads}편 · 공용 풀 {q_state['general_units']}/{YT_GENERAL_DAILY_POOL}유닛)\n"
-                f"• 잔여 버퍼({max(0, max_uploads - q_state['uploads'])}편)는 익절 TOP 4 · 월요 주간 결산 전용으로 보호되며, 다음 PT 리셋(KST 17:00) 후 자동 재개됩니다.",
+                f"• PT 기준 누적: 전체 {q_state['uploads']}/{max_uploads}편 (포착 {q_state['capture_uploads']}/{max_capture_uploads}편 · 공용 풀 {q_state['general_units']}/{YT_GENERAL_DAILY_POOL}유닛)\n"
+                f"• 다음 PT 리셋(KST 17:00) 후 자동 재개됩니다.",
                 notif_mod=notif_mod,
             )
             return result
@@ -969,16 +978,26 @@ def upload_from_meta_json(
         if result["warnings"]:
             warn_line += f"\n• ⚠️ 참고 경고: {_html.escape('; '.join(result['warnings'][:3]))}"
         disp_sym_done = "BCS_TOP4" if str(symbol).strip().upper() == "BCS_TOP3" else symbol
-        report_html = (
-            f"✅ <b>[YouTube API 자동 업로드 완료 · {_html.escape(str(disp_sym_done))}]</b>\n"
-            f"• 영상 URL: {_html.escape(str(result['video_url']))}\n"
-            f"• 공개 상태: <code>{_html.escape(str(privacy_status))}</code> | 썸네일: {'등록' if result['thumbnail_set'] else '미등록'}\n"
-            f"• 스튜디오 언어/자동더빙 검토(한국어 미게시 확인): {_html.escape(str(result['studio_translations_url']))}\n"
-            f"• 제목·설명 현지화 ({len(registered_locales)}개국 [{_html.escape(str(locale_mode))}]): {_html.escape(loc_str)}\n"
-            f"• 자막(.srt) 등록 ({len(captions_ok)}개국): {_html.escape(cap_str)}\n"
-            f"• 금일(PT {q_state['pt_date']}) 누적: 전체 {q_state['uploads']}/{max_uploads}편 (포착 합본 {q_state['capture_uploads']}/{max_capture_uploads}편) · 공용 풀 {q_state['general_units']}/{YT_GENERAL_DAILY_POOL}유닛"
-            f"{warn_line}"
-        )
+        if is_shorts_upload:
+            report_html = (
+                f"✅ <b>[YouTube 2K Shorts 자동 업로드 완료 · {_html.escape(str(disp_sym_done))}]</b>\n"
+                f"• 영상 URL: {_html.escape(str(result['video_url']))}\n"
+                f"• 포맷: <code>2K 9:16 Shorts</code> | 공개: <code>{_html.escape(str(privacy_status))}</code> | 자동더빙(en)\n"
+                f"• 제목·설명 현지화 ({len(registered_locales)}개국 [{_html.escape(str(locale_mode))}]): {_html.escape(loc_str)}\n"
+                f"• 금일(PT {q_state['pt_date']}) 누적: 전체 {q_state['uploads']}/{max_uploads}편 (포착 {q_state['capture_uploads']}/{max_capture_uploads}편) · 공용 풀 {q_state['general_units']}/{YT_GENERAL_DAILY_POOL}유닛"
+                f"{warn_line}"
+            )
+        else:
+            report_html = (
+                f"✅ <b>[YouTube API 자동 업로드 완료 · {_html.escape(str(disp_sym_done))}]</b>\n"
+                f"• 영상 URL: {_html.escape(str(result['video_url']))}\n"
+                f"• 공개 상태: <code>{_html.escape(str(privacy_status))}</code> | 썸네일: {'등록' if result['thumbnail_set'] else '미등록'}\n"
+                f"• 스튜디오 언어/자동더빙 검토(한국어 미게시 확인): {_html.escape(str(result['studio_translations_url']))}\n"
+                f"• 제목·설명 현지화 ({len(registered_locales)}개국 [{_html.escape(str(locale_mode))}]): {_html.escape(loc_str)}\n"
+                f"• 자막(.srt) 등록 ({len(captions_ok)}개국): {_html.escape(cap_str)}\n"
+                f"• 금일(PT {q_state['pt_date']}) 누적: 전체 {q_state['uploads']}/{max_uploads}편 (포착 합본 {q_state['capture_uploads']}/{max_capture_uploads}편) · 공용 풀 {q_state['general_units']}/{YT_GENERAL_DAILY_POOL}유닛"
+                f"{warn_line}"
+            )
         _send_yt_telegram_report(report_html, notif_mod=notif_mod)
         return result
 

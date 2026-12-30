@@ -182,6 +182,7 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
                         "PAID_CH_SWING_ID": "-100333",
                         "FREE_CHANNEL_ID": "-100999888777",
                         "BOT_USERNAME": "example_bot",
+                        "YT_VIDEO_FORMAT": "16x9",
                     },
                     clear=False,
                 ),
@@ -236,6 +237,7 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
                         "PAID_CH_SWING_ID": "-100333",
                         "FREE_CHANNEL_ID": "-100999888777",
                         "BOT_USERNAME": "example_bot",
+                        "YT_VIDEO_FORMAT": "16x9",
                     },
                     clear=False,
                 ),
@@ -510,6 +512,7 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
                         "OPERATOR_BOT_TOKEN": "op_tok",
                         "OPERATOR_CHAT_ID": "8063699859",
                         "YT_AUTO_UPLOAD_ENABLED": "true",
+                        "YT_VIDEO_FORMAT": "16x9",
                     },
                     clear=False,
                 ),
@@ -728,8 +731,9 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
 
             spec = rx.build_operator_card_delivery_spec(it)
             self.assertIn("Real-Time Scanner Alert · 12h Delayed Release", spec["post_text"])
-            self.assertIn("YouTube peak recap video", spec["post_text"])
-            self.assertIn("real-time access guide", spec["post_text"])
+            self.assertIn("Free trial event is now live.", spec["post_text"])
+            self.assertNotIn("YouTube peak recap", spec["post_text"])
+            self.assertIn("real-time access guide" if it["variant"] != "RESISTANCE_MAP" else "Need real-time alerts?", spec["post_text"])
             self.assertLessEqual(len(spec["intent_url"].encode("utf-8")), rx.X_INTENT_URL_MAX_BYTES)
             self.assertLessEqual(len(spec["photo_caption"]), rx.TELEGRAM_PHOTO_CAPTION_SAFE_MAX)
             self.assertTrue(spec["intent_url"].startswith("https://x.com/intent/tweet?text="))
@@ -1104,6 +1108,170 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
             "jetbrains-mono-800.woff2",
         ):
             self.assertTrue((root_assets / "fonts" / fn).exists(), f"Missing local font: {fn}")
+
+    def test_2k_shorts_production_cutover_l2_quota_and_config_a_delivery(self):
+        """Option S-A + L-2 + Config A: Stage 1 (YT-only, 0 Op MP4), Stage 2/3 (Op MP4 + YT + Weekly 4-ch), L-2=50/day, Free trial CTA, workflow pinning."""
+        import copy_master as cm
+        import render_batch_video_runner as rbvr
+        import render_top4_profit_runner as rt4
+        import render_weekly_review_runner as rwrr
+        import shorts_capture_v1 as sc1
+        import shorts_report_engine_v1 as sre
+        import youtube_uploader as yu
+
+        # 1) Copy master Free Trial CTA across EN + 14 localizations + Shorts metadata guards
+        self.assertIn("https://t.me/bcs_scn_247", cm.YOUTUBE_SOCIAL_LINKS_EN)
+        self.assertIn("Free trial event is now live.", cm.YOUTUBE_SOCIAL_LINKS_EN)
+        s1_meta = cm.build_shorts_capture_youtube_meta_dict(
+            {
+                "symbol": "SOLUSDT",
+                "base_coin": "SOL",
+                "entry_price": 142.8,
+                "levels": [{"price": 153.5, "pct": 7.5}, {"price": 164.2, "pct": 15.0}, {"price": 182.8, "pct": 28.0}, {"price": 207.0, "pct": 45.0}, {"price": 234.5, "pct": 64.2}],
+            },
+            langs=["en", "es", "ja"],
+        )
+        self.assertIn("#Shorts", s1_meta["en"]["title"])
+        self.assertIn("12h Delayed", s1_meta["en"]["title"])
+        self.assertIn("Free trial event is now live.", s1_meta["en"]["description"])
+        self.assertIn("Free trial event is now live.", s1_meta["es"]["description"])
+        self.assertNotIn("#Bybit", s1_meta["en"]["description"])
+        self.assertNotIn(" SL", s1_meta["en"]["description"])
+
+        # 2) L-2 quota defaults (50/day) + Shorts uses only 50u general-pool reserve (0 thumbs, 0 captions -> succeeds even at 9900/10000!)
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("YT_DAILY_MAX_UPLOADS", None)
+            os.environ.pop("YT_CAPTURE_DAILY_MAX_UPLOADS", None)
+            self.assertEqual(yu.get_yt_daily_max_uploads(), 50)
+            self.assertEqual(yu.get_yt_capture_daily_max_uploads(), 50)
+
+        with tempfile.TemporaryDirectory() as td_q:
+            q_path = os.path.join(td_q, "yt_quota.json")
+            vid_p = os.path.join(td_q, "short.mp4")
+            Path(vid_p).write_bytes(b"\x00" * 4096)
+            yu.save_yt_quota_state({"pt_date": yu.get_pacific_date_str(), "uploads": 12, "capture_uploads": 10, "general_units": 9100, "uploaded_keys": []}, state_path=q_path)
+            mp = cm.build_youtube_meta_i18n_json_payload(
+                upload_key="SHORT1_SOL_TEST",
+                symbol="SOLUSDT",
+                video_path=vid_p,
+                thumbnail_path="",
+                meta_by_lang=s1_meta,
+                subtitle_paths_by_lang={},
+                locale_mode="growth",
+                upload_category="capture",
+                is_shorts=True,
+            )
+            mj_p = cm.write_youtube_meta_i18n_json(mp, os.path.join(td_q, "meta.json"))
+            fake_yt = mock.MagicMock()
+            fake_yt.videos.return_value.insert.return_value.execute.return_value = {"id": "sh_vid_01"}
+            fake_yt.videos.return_value.insert.return_value._use_direct_execute = True
+            tg_msgs = []
+            fake_notif = mock.Mock(send_telegram_single=lambda txt, **kw: tg_msgs.append(txt))
+            with mock.patch.dict(os.environ, {"YT_AUTO_UPLOAD_ENABLED": "true", "YT_PRIVACY_STATUS": "public"}, clear=False):
+                up_res = yu.upload_from_meta_json(mj_p, youtube_service=fake_yt, quota_state_path=q_path, notif_mod=fake_notif, cleanup_temp_files=False)
+            self.assertTrue(up_res["ok"])
+            self.assertEqual(up_res["units_used"], 0)
+            self.assertEqual(up_res["daily_uploads"], 13)
+            self.assertEqual(len(tg_msgs), 1)
+            self.assertIn("2K 9:16 Shorts", tg_msgs[0])
+            self.assertIn("13/50편", tg_msgs[0])
+
+        # 3) Stage 1 Capture 1-coin Shorts: YouTube ONLY, ZERO Operator DM MP4 (Config A!)
+        det_ts = 1_798_416_000
+        bars = [[(det_ts - (30 - i) * 900) * 1000, 100.0 + i * 0.2, 101.0 + i * 0.2, 99.5 + i * 0.2, 100.4 + i * 0.2, 5000.0] for i in range(30)]
+        with tempfile.TemporaryDirectory() as td_s1:
+            p1 = os.path.join(td_s1, "yt_short_payload.json")
+            Path(p1).write_text(json.dumps({
+                "mode": "yt_short_1coin",
+                "video_format": "shorts_2k",
+                "batch_id": "SHORT1_20261230",
+                "items": [{
+                    "symbol": "SOLUSDT", "exchange": "BINANCE", "detected_at": det_ts,
+                    "ref_price": 142.8, "sl_price": 134.2, "sl_pct": -6.0,
+                    "levels": [{"label": f"R{i}", "price": 142.8 * (1 + p / 100), "pct": p} for i, p in enumerate((8, 15, 28, 45, 64), 1)],
+                    "context_badges": {"FLOW": "ALIGN", "CROWD": "BAL", "RS": "LEAD", "TAKER": "BID"},
+                    "candles_15m": bars,
+                }],
+            }), encoding="utf-8")
+
+            def _fake_s1_render(pl, out_dir, save_keyframes=False):
+                os.makedirs(out_dir, exist_ok=True)
+                mp4_p = os.path.join(out_dir, "s1.mp4")
+                Path(mp4_p).write_bytes(b"\x00" * 4096)
+                return {"mp4_path": mp4_p, "actual_mp4_sec": 49.0}
+
+            with (
+                mock.patch.object(sc1, "render_stage1_capture_shorts", side_effect=_fake_s1_render),
+                mock.patch.object(rbvr, "_tg_send_video", return_value=True) as m_s1_vid,
+                mock.patch.object(yu, "upload_from_meta_json", return_value={"ok": True, "video_id": "s1_abc"}) as m_s1_yt,
+                mock.patch.dict(os.environ, {"YT_AUTO_UPLOAD_ENABLED": "true", "YT_VIDEO_FORMAT": "shorts_2k"}, clear=False),
+            ):
+                r_s1 = rbvr.render_batch_from_payload(p1)
+            self.assertTrue(r_s1["ok"])
+            self.assertEqual(r_s1["mode"], "yt_short_1coin")
+            self.assertFalse(r_s1["operator_video_sent"])
+            self.assertEqual(m_s1_vid.call_count, 0)
+            self.assertEqual(m_s1_yt.call_count, 1)
+            self.assertEqual(r_s1["youtube_url"], "https://youtu.be/s1_abc")
+
+        # 4) Stage 2 TOP 4 & Stage 3 Weekly default (YT_VIDEO_FORMAT=shorts_2k): Operator DM MP4 + X button + YouTube (+ 4-ch Weekly)
+        with tempfile.TemporaryDirectory() as td_r:
+            top4_p = os.path.join(td_r, "top4.json")
+            wk_p = os.path.join(td_r, "weekly.json")
+            top4_items = [
+                {"symbol": f"COIN{i}USDT", "exchange": "BINANCE", "detected_at": det_ts, "ref_price": 10.0, "sl_price": 9.4, "peak_price_7d": 13.0, "peak_pct_7d": 30.0, "hold_time": "12h", "highest_level_reached": 3, "candles_15m": bars}
+                for i in range(1, 5)
+            ]
+            Path(top4_p).write_text(json.dumps({"pack_id": "TOP4_S2", "date_str": "2026-12-30", "items": top4_items}), encoding="utf-8")
+            Path(wk_p).write_text(json.dumps({
+                "review_id": "WEEKLY_S3", "date_str": "2026-12-21 ~ 2026-12-27",
+                "metrics": {}, "top2": top4_items[:2],
+                "sl2": [{"symbol": "INV1USDT", "exchange": "BINANCE", "detected_at": det_ts, "ref_price": 10.0, "sl_price": 9.4, "sl_pct": -6.0, "peak_pct_7d": 3.0, "post_high_pct": 12.0, "candles_15m": bars}],
+            }), encoding="utf-8")
+
+            def _fake_rep_render(m_arg, pl_arg, out_dir, save_keyframes=False, filename=None):
+                os.makedirs(out_dir, exist_ok=True)
+                mp4_p = os.path.join(out_dir, filename or f"{m_arg}.mp4")
+                Path(mp4_p).write_bytes(b"\x00" * 4096)
+                return {"mp4_path": mp4_p, "actual_mp4_sec": 110.0}
+
+            wk_ch_calls = []
+            with (
+                mock.patch.object(sre, "render_report_shorts_2k", side_effect=_fake_rep_render),
+                mock.patch.object(rbvr, "_tg_send_video", return_value=True) as m_rep_vid,
+                mock.patch.object(yu, "upload_from_meta_json", return_value={"ok": True, "video_id": "rep_yt1"}) as m_rep_yt,
+                mock.patch("requests.post", side_effect=lambda u, **kw: wk_ch_calls.append(kw.get("json")) or mock.Mock(status_code=200)),
+                mock.patch("time.sleep", return_value=None),
+                mock.patch.dict(os.environ, {
+                    "TELEGRAM_BOT_TOKEN": "pay_tok", "ADMIN_TELEGRAM_ID": "111", "OPERATOR_BOT_TOKEN": "op_tok",
+                    "OPERATOR_CHAT_ID": "999", "COMMERCIAL_CHANNEL_ID": "-1001", "PAID_CH_SHORT_ID": "-1002",
+                    "PAID_CH_SWING_ID": "-1003", "FREE_CHANNEL_ID": "-1004", "BOT_USERNAME": "bcs_pay_bot",
+                    "YT_AUTO_UPLOAD_ENABLED": "true", "YT_VIDEO_FORMAT": "shorts_2k",
+                }, clear=False),
+            ):
+                r_t4 = rt4.run_top4_render_and_deliver(top4_p)
+                r_wk = rwrr.run_weekly_render_and_post(wk_p)
+
+            self.assertTrue(r_t4["ok"] and r_t4["operator_video_sent"])
+            self.assertEqual(r_t4["video_format"], "shorts_2k")
+            self.assertEqual(r_t4["youtube_url"], "https://youtu.be/rep_yt1")
+            self.assertTrue(r_wk["ok"] and r_wk["operator_video_sent"] and r_wk["free_text_sent"])
+            self.assertEqual(r_wk["video_format"], "shorts_2k")
+            self.assertEqual(m_rep_vid.call_count, 2)
+            self.assertEqual(m_rep_yt.call_count, 2)
+            self.assertEqual(len(wk_ch_calls), 4)
+            # X posts for TOP 4 & Weekly include Free trial event CTA
+            self.assertIn("Free trial event is now live.", sre.build_report_shorts_x_post("top4", json.loads(Path(top4_p).read_text(encoding="utf-8"))))
+            self.assertIn("Free trial event is now live.", sre.build_report_shorts_x_post("weekly", json.loads(Path(wk_p).read_text(encoding="utf-8"))))
+
+        # 5) All 3 media workflows enforce commit_sha pinning, YT_VIDEO_FORMAT=shorts_2k, and L-2=50/day
+        wf_dir = Path(__file__).resolve().parent.parent / ".github" / "workflows"
+        for wf_name in ("render_batch_video.yml", "render_top4_profit.yml", "render_weekly_review.yml"):
+            wf_txt = (wf_dir / wf_name).read_text(encoding="utf-8")
+            self.assertIn("client_payload.commit_sha", wf_txt)
+            self.assertIn("?ref=${PAYLOAD_REF}", wf_txt)
+            self.assertIn("YT_VIDEO_FORMAT", wf_txt)
+            self.assertIn("YT_DAILY_MAX_UPLOADS", wf_txt)
 
 
 if __name__ == "__main__":

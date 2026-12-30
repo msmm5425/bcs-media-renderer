@@ -241,7 +241,14 @@ def _normalize_report_item(raw: Dict[str, Any], *, is_invalidation: bool = False
             if peak_p >= lv["price"] * 0.999:
                 hi_lv = lv["tier"]
 
-    cands = _normalize_report_candles(raw.get("candles") or raw.get("candles_15m") or raw.get("candles_1h"), max_bars=124)
+    c_15m = _normalize_report_candles(raw.get("candles") or raw.get("candles_15m"), max_bars=124)
+    c_1h = _normalize_report_candles(raw.get("candles_1h"), max_bars=124)
+    # Prefer 1H candles on multi-day holds when detection predates the oldest 15m candle
+    if c_15m and c_1h and scan_ts > 0 and c_15m[0]["time"] > scan_ts + 3600 and c_1h[0]["time"] < c_15m[0]["time"]:
+        cands = c_1h
+        tf_label = "1H"
+    else:
+        cands = c_15m or c_1h
     if len(cands) < 20:
         # Build realistic replay candles if omitted in offline tests
         if is_invalidation:
@@ -491,8 +498,8 @@ def build_report_shorts_plan(
             "key": "exit",
             "scene": "exit",
             "itemIdx": -1,
-            "sub_en": "Free Telegram @bcs_scn_247 · Full Delayed Feed & Live Dashboard Guide (Bio Link)",
-            "tts_en": "Join our free Telegram via the profile bio link for delayed feeds, live dashboard access, and full scanner logs. Bullish Coin Scanner.",
+            "sub_en": "Free Telegram @bcs_scn_247 · Free Trial Event Live (Bio Link)",
+            "tts_en": "Join our free Telegram via the profile bio link for live dashboard access. Free trial event is now live. Bullish Coin Scanner.",
         })
     else:
         raw_segs.append({
@@ -562,8 +569,8 @@ def build_report_shorts_plan(
             "key": "exit",
             "scene": "exit",
             "itemIdx": -1,
-            "sub_en": "100% Transparent Logs · Free Telegram @bcs_scn_247 (Tap Profile Bio Link)",
-            "tts_en": "Join our free Telegram via the profile bio link for 100 percent transparent scanner logs and live access. Bullish Coin Scanner.",
+            "sub_en": "100% Transparent Logs · Free Telegram @bcs_scn_247 · Free Trial Event Live",
+            "tts_en": "Join our free Telegram via the profile bio link for 100 percent transparent scanner logs. Free trial event is now live. Bullish Coin Scanner.",
         })
 
     # Strict compliance verification on ALL narration & subtitle text
@@ -1919,3 +1926,227 @@ def render_report_shorts_2k(
         with open(os.path.join(out_dir, "preview_meta.json"), "w", encoding="utf-8") as mf:
             json.dump(meta_out, mf, ensure_ascii=False, indent=2)
         return meta_out
+
+
+def build_report_shorts_x_post(mode: str, payload: Dict[str, Any]) -> str:
+    """Build strictly Non-Advisory, 0-link English X post for Stage 2 TOP 4 / Stage 3 Weekly 2K Shorts."""
+    m = "weekly" if str(mode or "top4").lower().strip() in ("weekly", "monday") else "top4"
+    date_str = str(payload.get("date_str") or datetime.now(tz=timezone.utc).strftime("%Y-%m-%d"))
+    if m == "top4":
+        raw_items = list(payload.get("items") or [])[:4]
+        items = [_normalize_report_item(it, is_invalidation=False) for it in raw_items]
+        lines = []
+        for idx, it in enumerate(items, start=1):
+            r_txt = f" · R{it['highestLv']} cleared" if it["highestLv"] > 0 else ""
+            lines.append(
+                f"{idx}) ${it['symbol']} ({it['exchange']}) — Ref {it['refStr']} → Peak {it['peakStr']} (+{it['peakPct']:.1f}% · Hold {it['holdTime']}){r_txt}"
+            )
+        tag1 = f"#{items[0]['base']}" if items else "#Altcoins"
+        post = (
+            f"🏁 TOP 4 Strategy Closed Peak Replay ({date_str})\n\n"
+            + "\n".join(lines)
+            + "\n\nReal candle replay from detection Ref to Peak via @bcs_scn.\n"
+            "Free trial event is now live.\n"
+            f"{tag1} #Crypto\n\n"
+            "Automated technical scan archive only. Not financial advice (NFA)."
+        )
+    else:
+        top2 = [_normalize_report_item(it, is_invalidation=False) for it in list(payload.get("top2") or [])[:2]]
+        inv2 = [_normalize_report_item(it, is_invalidation=True) for it in list(payload.get("sl2") or payload.get("invalidation2") or [])[:2]]
+        t_str = ", ".join(f"${it['base']} (+{it['peakPct']:.1f}%)" for it in top2) or "None logged"
+        s_str = ", ".join(f"${it['base']} (-{it['riskPct']:.1f}%)" for it in inv2) or "0 Invalidations"
+        post = (
+            f"📊 Monday Weekly Review ({date_str}) — Top 2 & 2 Invalidation Reviews\n\n"
+            f"• Top 2 Peak Moves: {t_str}\n"
+            f"• 2 Invalidation Reviews: {s_str}\n\n"
+            "Full candle replay & 24H post-invalidation path via @bcs_scn.\n"
+            "Free trial event is now live.\n"
+            "#Crypto #Altcoins\n\n"
+            "Automated 7-day technical scanner archive only. Not financial advice (NFA)."
+        )
+    return assert_report_shorts_compliant(post, f"x_post_{m}")
+
+
+def run_report_shorts_2k_and_deliver(payload_path: str, mode: str) -> Dict[str, Any]:
+    """
+    Production 2K 9:16 Shorts render + delivery for Stage 2 (TOP 4) & Stage 3 (Weekly):
+      1. Renders 2K 9:16 MP4 (<175s Shorts compliant, ZERO exchange API calls).
+      2. Enforces Telegram <=46MB cap and sends MP4 + X compose button to Operator DM (`@an_roro_bot`, 구성 A).
+      3. Uploads directly to YouTube (`#Shorts`, 14-lang localizations, ZERO subtitles/thumbnails -> 0 general-pool units).
+      4. For Weekly (`weekly`), posts protected 4-channel text summary gated on verified YouTube URL.
+    """
+    import requests as _req
+    import youtube_uploader
+    from copy_master import (
+        build_youtube_meta_i18n_json_payload,
+        get_active_yt_localization_locales,
+        prepare_report_shorts_youtube_meta,
+        write_youtube_meta_i18n_json,
+    )
+    from dispatch_weekly_review import build_weekly_review_caption
+    from post_templates import build_x_intent_reply_markup
+    from render_batch_video_runner import (
+        _tg_send_video,
+        ensure_mp4_under_max_bytes,
+        resolve_operator_target,
+    )
+
+    with open(payload_path, "r", encoding="utf-8") as f:
+        payload = json.load(f)
+    m = "weekly" if str(mode or "top4").lower().strip() in ("weekly", "monday") else "top4"
+    date_str = str(payload.get("date_str") or datetime.now(tz=timezone.utc).strftime("%Y-%m-%d"))
+    uid = str(payload.get("pack_id") or payload.get("review_id") or f"{m.upper()}_{date_str}")
+    out_dir = os.path.join("tmp_videos", f"shorts_{uid.lower()}")
+
+    mp4_name = f"{m}_shorts_2k.mp4"
+    render_meta = render_report_shorts_2k(m, payload, out_dir=out_dir, save_keyframes=False, filename=mp4_name)
+    out_mp4 = str(render_meta["mp4_path"])
+    actual_dur = float(render_meta.get("actual_mp4_sec") or render_meta.get("planned_sec") or 110.0)
+    ensure_mp4_under_max_bytes(out_mp4, actual_dur, max_bytes=46 * 1024 * 1024)
+
+    token = str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
+    admin_id = str(os.getenv("ADMIN_TELEGRAM_ID") or "").strip()
+    op_token, op_chat_id = resolve_operator_target(token, admin_id)
+    op_dm_enabled = str(os.getenv("OPERATOR_DM_ENABLED", "true") or "true").strip().lower() not in ("0", "false", "no", "off")
+
+    x_post = build_report_shorts_x_post(m, payload)
+    btn_lbl = (
+        "🚀 X(트위터)에 TOP 4 전략종료 피크 리플레이 입력하기"
+        if m == "top4"
+        else "🚀 X(트위터)에 월요 주간 리뷰(TOP 2+무효화 2) 입력하기"
+    )
+    x_markup = build_x_intent_reply_markup(x_post, button_label=btn_lbl)
+    raw_list = list(payload.get("items") or [])[:4] if m == "top4" else (list(payload.get("top2") or [])[:2] + list(payload.get("sl2") or [])[:2])
+    tickers_lbl = " · ".join(f"${_normalize_symbol_parts(it.get('symbol') or '')[1]}" for it in raw_list)
+
+    op_sent = False
+    if op_dm_enabled and op_token and op_chat_id:
+        cap_hdr = "TOP 4 전략종료 2K 쇼츠 · X/YT 공용" if m == "top4" else "월요 주간 리뷰 2K 쇼츠 (TOP 2+무효화 2)"
+        op_sent = _tg_send_video(
+            op_token,
+            op_chat_id,
+            out_mp4,
+            caption=f"🎬 [{cap_hdr}] {tickers_lbl} ({date_str})",
+            reply_markup=x_markup,
+        )
+
+    yt_url = ""
+    if str(os.getenv("YT_AUTO_UPLOAD_ENABLED", "false") or "false").strip().lower() in ("1", "true", "yes", "on"):
+        yt_mode = youtube_uploader.get_yt_locale_mode()
+        active_locs = get_active_yt_localization_locales(yt_mode)
+        if m == "top4":
+            rep_bundle = {
+                "mode": "top4",
+                "date_str": date_str,
+                "picks": list(payload.get("items") or [])[:4],
+                "chapters": [],
+            }
+        else:
+            rep_bundle = {
+                "mode": "monday",
+                "date_str": date_str,
+                "top2": list(payload.get("top2") or [])[:2],
+                "missed2": list(payload.get("sl2") or payload.get("invalidation2") or [])[:2],
+                "chapters": [],
+            }
+        clean_meta = prepare_report_shorts_youtube_meta(
+            rep_bundle, mode=("top4" if m == "top4" else "monday"), langs=["en"] + list(active_locs)
+        )
+        meta_payload = build_youtube_meta_i18n_json_payload(
+            upload_key=f"{uid}_shorts2k",
+            symbol="BCS_TOP4" if m == "top4" else "BCS_WEEKLY",
+            video_path=out_mp4,
+            thumbnail_path="",
+            meta_by_lang=clean_meta,
+            subtitle_paths_by_lang={},
+            locale_mode=yt_mode,
+            category_id="27",
+            upload_category="report",
+            is_shorts=True,
+        )
+        meta_json_p = write_youtube_meta_i18n_json(meta_payload, os.path.join(out_dir, f"{m}_shorts_yt_meta.json"))
+        yt_res = youtube_uploader.upload_from_meta_json(meta_json_p, cleanup_temp_files=False)
+        yt_url = f"https://youtu.be/{yt_res['video_id']}" if yt_res.get("ok") and yt_res.get("video_id") else ""
+
+    free_text_sent = False
+    weekly_channels_sent: Dict[str, bool] = {}
+    if m == "weekly":
+        yt_verified = bool(str(yt_url or "").strip().startswith("https://youtu"))
+        if yt_verified and token:
+            bot_user = str(os.getenv("BOT_USERNAME") or "").lstrip("@").strip()
+            targets = [
+                ("commercial", str(os.getenv("COMMERCIAL_CHANNEL_ID") or "").strip(), False, False),
+                ("paid_short", str(os.getenv("PAID_CH_SHORT_ID") or "").strip(), True, False),
+                ("paid_swing", str(os.getenv("PAID_CH_SWING_ID") or "").strip(), True, False),
+                ("free", str(os.getenv("FREE_CHANNEL_ID") or "").strip(), True, True),
+            ]
+            sent_any_idx = 0
+            for ch_key, ch_id, protect_flag, include_cta in targets:
+                if not ch_id:
+                    continue
+                try:
+                    if sent_any_idx > 0:
+                        time.sleep(1.2)
+                    caption, reply_markup = build_weekly_review_caption(
+                        payload.get("metrics") or {},
+                        payload.get("top2") or [],
+                        payload.get("sl2") or [],
+                        bot_username=bot_user,
+                        date_label=date_str,
+                        youtube_url=yt_url,
+                        include_cta=include_cta,
+                    )
+                    msg_body: Dict[str, Any] = {
+                        "chat_id": ch_id,
+                        "text": caption,
+                        "parse_mode": "HTML",
+                        "protect_content": protect_flag,
+                        "disable_web_page_preview": True,
+                        "disable_notification": False,
+                    }
+                    if reply_markup:
+                        msg_body["reply_markup"] = reply_markup
+                    resp_ch = _req.post(
+                        f"https://api.telegram.org/bot{token}/sendMessage",
+                        json=msg_body,
+                        timeout=15,
+                    )
+                    ok_ch = resp_ch.status_code == 200
+                    weekly_channels_sent[ch_key] = ok_ch
+                    if ch_key == "free":
+                        free_text_sent = ok_ch
+                    sent_any_idx += 1
+                except Exception as ch_exc:
+                    weekly_channels_sent[ch_key] = False
+                    print(f"[shorts_report_engine_v1] Weekly {ch_key} channel non-fatal error: {ch_exc}")
+        elif not yt_verified and op_dm_enabled and op_token and op_chat_id:
+            try:
+                _req.post(
+                    f"https://api.telegram.org/bot{op_token}/sendMessage",
+                    json={
+                        "chat_id": str(op_chat_id),
+                        "text": (
+                            f"⚠️ <b>[월요 주간 리뷰 4채널 발송 보류]</b> ({html.escape(date_str)})\n"
+                            "YouTube 2K Shorts 업로드가 확인되지 않아 4개 채널 주간 요약 발송을 보류했습니다."
+                        ),
+                        "parse_mode": "HTML",
+                        "disable_web_page_preview": True,
+                    },
+                    timeout=15,
+                )
+            except Exception:
+                pass
+
+    return {
+        "ok": True,
+        "mode": m,
+        "video_format": "shorts_2k",
+        "uid": uid,
+        "youtube_url": yt_url,
+        "operator_video_sent": op_sent,
+        "free_text_sent": free_text_sent,
+        "weekly_channels_sent": weekly_channels_sent,
+        "sent": bool(free_text_sent or op_sent),
+        "mp4_path": out_mp4,
+        "actual_mp4_sec": actual_dur,
+    }

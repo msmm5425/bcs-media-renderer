@@ -539,10 +539,15 @@ def render_top4_profit_video(payload: Dict[str, Any], out_mp4: str, thumb_png: s
 
 
 def run_top4_render_and_deliver(payload_path: str) -> Dict[str, Any]:
-    """Render full 16:9 Cinema TOP 4 Strategy Closed Peak Replay MP4 (X + YouTube shared 4-coin)."""
-    import cinema_report_engine
+    """Render TOP 4 Strategy Closed Peak Replay (2K 9:16 Shorts default; YT_VIDEO_FORMAT=16x9 instant rollback)."""
+    fmt = str(os.getenv("YT_VIDEO_FORMAT", "shorts_2k") or "shorts_2k").strip().lower()
+    if fmt in ("16x9", "16:9", "legacy", "landscape"):
+        import cinema_report_engine
 
-    return cinema_report_engine.run_cinema_report(payload_path, mode="top4")
+        return cinema_report_engine.run_cinema_report(payload_path, mode="top4")
+    import shorts_report_engine_v1
+
+    return shorts_report_engine_v1.run_report_shorts_2k_and_deliver(payload_path, mode="top4")
 
 
 def main() -> None:

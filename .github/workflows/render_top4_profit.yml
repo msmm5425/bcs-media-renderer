@@ -71,17 +71,18 @@ jobs:
           CORE_READ_PAT: ${{ secrets.CORE_READ_PAT }}
           CORE_REPO: msmm5425/dual-engine-core
           PAYLOAD_REL: ${{ github.event.client_payload.payload_path || inputs.payload_path || 'queue/top4_profit_payload.json' }}
+          PAYLOAD_REF: ${{ github.event.client_payload.commit_sha || 'main' }}
         run: |
           set -euo pipefail
           curl -fsSL \
             -H "Authorization: Bearer ${CORE_READ_PAT}" \
             -H "Accept: application/vnd.github.raw+json" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/${CORE_REPO}/contents/${PAYLOAD_REL}?ref=main" \
+            "https://api.github.com/repos/${CORE_REPO}/contents/${PAYLOAD_REL}?ref=${PAYLOAD_REF}" \
             -o /tmp/bcs_top4_payload.json
           python -c 'import json; d=json.load(open("/tmp/bcs_top4_payload.json")); print("TOP4 payload ready: pack=" + str(d.get("pack_id", "")) + " items=" + str(len(d.get("items", []))))'
 
-      - name: Render TOP 4 Strategy Closed Peak Replay video (Operator DM + optional YouTube)
+      - name: Render TOP 4 Strategy Closed Peak Replay 2K Short (Operator DM + YouTube)
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           ADMIN_TELEGRAM_ID: ${{ secrets.ADMIN_TELEGRAM_ID }}
@@ -90,6 +91,9 @@ jobs:
           OPERATOR_DM_ENABLED: ${{ vars.OPERATOR_DM_ENABLED || 'true' }}
           FREE_CHANNEL_URL: ${{ vars.FREE_CHANNEL_URL }}
           BCS_NO_EXCHANGE_API: "1"
+          YT_VIDEO_FORMAT: ${{ vars.YT_VIDEO_FORMAT || 'shorts_2k' }}
+          YT_DAILY_MAX_UPLOADS: ${{ vars.YT_DAILY_MAX_UPLOADS || '50' }}
+          YT_CAPTURE_DAILY_MAX_UPLOADS: ${{ vars.YT_CAPTURE_DAILY_MAX_UPLOADS || '50' }}
           YT_AUTO_UPLOAD_ENABLED: ${{ vars.YT_AUTO_UPLOAD_ENABLED || 'false' }}
           YT_PRIVACY_STATUS: ${{ vars.YT_PRIVACY_STATUS || 'public' }}
           YT_LOCALE_MODE: ${{ vars.YT_LOCALE_MODE || 'growth' }}

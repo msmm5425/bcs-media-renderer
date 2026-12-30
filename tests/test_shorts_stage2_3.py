@@ -21,6 +21,8 @@ def test_stage2_top4_full_content_compliance_and_under_180s():
     assert "@bcs_scn_247" in joined
     assert "detection criteria" in joined.lower()
     assert "telegram" in plan["segments"][-1]["tts_en"].lower()
+    assert "free trial event live" in plan["segments"][-1]["sub_en"].lower()
+    assert "free trial event is now live" in plan["segments"][-1]["tts_en"].lower()
 
     html_doc = sre.build_report_shorts_html(plan, items)
     assert "window.__renderFrame" in html_doc
@@ -47,6 +49,8 @@ def test_stage3_weekly_zero_averages_24h_rebound_and_under_180s():
     assert "avg" not in joined.lower()
     assert "average" not in joined.lower()
     assert "win rate" not in joined.lower()
+    assert "free trial event live" in plan["segments"][-1]["sub_en"].lower()
+    assert "free trial event is now live" in plan["segments"][-1]["tts_en"].lower()
 
     html_doc = sre.build_report_shorts_html(plan, items)
     assert "frame-ring-red" in html_doc

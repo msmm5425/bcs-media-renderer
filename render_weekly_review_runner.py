@@ -138,16 +138,20 @@ def build_weekly_x_main_post(payload: Dict[str, Any]) -> str:
 
 def run_weekly_render_and_post(payload_path: str) -> Dict[str, Any]:
     """
-    Monday Weekly Pipeline (Previous Mon–Sun KST Top 2 Peak + 2 Regret SL):
-      1. Render full 16:9 Cinema MP4 (242s LightweightCharts + 3D Cyber Bull + 24h Post-SL Replay).
-      2. Deliver Thumbnail + Video to Operator DM (`@an_roro_bot`) AND auto-upload to YouTube (14-Lang).
-      3. Post clean protected text summary + Pay Bot CTA (`protect_content=True`, ZERO video) to Free Channel.
+    Monday Weekly Pipeline (Previous Mon–Sun KST Top 2 Peak + 2 Invalidation Reviews):
+      - Default (`YT_VIDEO_FORMAT=shorts_2k`): 2K 9:16 Shorts -> Operator DM MP4 + X button + YouTube + 4-channel summary.
+      - Rollback (`YT_VIDEO_FORMAT=16x9`): Legacy 16:9 Cinema MP4.
     """
-    import cinema_report_engine
+    fmt = str(os.getenv("YT_VIDEO_FORMAT", "shorts_2k") or "shorts_2k").strip().lower()
+    if fmt in ("16x9", "16:9", "legacy", "landscape"):
+        import cinema_report_engine
 
-    res = cinema_report_engine.run_cinema_report(payload_path, mode="monday")
-    res["sent"] = bool(res.get("free_text_sent") or res.get("operator_video_sent"))
-    return res
+        res = cinema_report_engine.run_cinema_report(payload_path, mode="monday")
+        res["sent"] = bool(res.get("free_text_sent") or res.get("operator_video_sent"))
+        return res
+    import shorts_report_engine_v1
+
+    return shorts_report_engine_v1.run_report_shorts_2k_and_deliver(payload_path, mode="weekly")
 
 
 def main():

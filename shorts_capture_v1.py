@@ -608,8 +608,8 @@ def build_stage1_copy_segments(payload: Dict[str, Any]) -> Tuple[List[Dict[str, 
         },
         {
             "key": "exit",
-            "sub_en": "Free Telegram @bcs_scn_247 · Full Delayed Feed & Live Access Guide (Bio Link)",
-            "tts_en": "Join our free Telegram via the profile bio link for the full delayed feed and real-time access guide. Bullish Coin Scanner.",
+            "sub_en": "Free Telegram @bcs_scn_247 · Free Trial Event Live (Bio Link)",
+            "tts_en": "Join our free Telegram via the profile bio link. Free trial event is now live. Bullish Coin Scanner.",
         },
     ])
 

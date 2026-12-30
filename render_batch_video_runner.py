@@ -424,27 +424,195 @@ def _tg_send_video(
         return False
 
 
+def get_yt_video_format() -> str:
+    raw = str(os.getenv("YT_VIDEO_FORMAT", "shorts_2k") or "shorts_2k").strip().lower()
+    return "16x9" if raw in ("16x9", "16:9", "legacy", "landscape") else "shorts_2k"
+
+
+def _build_stage1_shorts_payload_from_item(it: Dict[str, Any]) -> Dict[str, Any]:
+    """Convert Lightsail-bundled queue item into Stage 1 2K Capture Shorts payload (ZERO exchange API calls)."""
+    sym = str(it.get("symbol") or "SOLUSDT").upper().strip()
+    base = sym[:-4] if sym.endswith("USDT") and len(sym) > 4 else sym
+    det_ts = int(to_float(it.get("detected_at"), 0))
+    ref_p = max(1e-9, to_float(it.get("ref_price"), 1.0))
+    sl_p = to_float(it.get("sl_price"), ref_p * 0.94)
+    risk_pct = abs(to_float(it.get("sl_pct"), 0.0))
+    if risk_pct <= 0 and ref_p > 0:
+        risk_pct = abs((sl_p - ref_p) / ref_p) * 100.0
+    risk_pct = max(1.0, round(risk_pct or 6.0, 1))
+
+    # Resolve R1-R5 resistance levels from bundled `levels` or fallback `tps`/`tp_pcts`
+    levels_out: List[Dict[str, Any]] = []
+    raw_lvs = list(it.get("levels") or [])
+    raw_tps = list(it.get("tps") or [])
+    raw_pcts = list(it.get("tp_pcts") or [])
+    if raw_lvs:
+        for idx, lv in enumerate(raw_lvs[:5], start=1):
+            if not isinstance(lv, dict):
+                continue
+            px = to_float(lv.get("price"), 0.0)
+            pct = to_float(lv.get("pct"), ((px - ref_p) / ref_p * 100.0) if px > 0 else 0.0)
+            if px > 0:
+                levels_out.append({
+                    "tier": idx,
+                    "label": f"R{idx}",
+                    "price": px,
+                    "pct": round(pct, 1),
+                    "rr": round(pct / risk_pct, 1),
+                })
+    elif raw_tps:
+        for idx, px_raw in enumerate(raw_tps[:5], start=1):
+            px = to_float(px_raw, 0.0)
+            pct = to_float(raw_pcts[idx - 1], 0.0) if idx - 1 < len(raw_pcts) else (((px - ref_p) / ref_p * 100.0) if px > 0 else 0.0)
+            if px > 0:
+                levels_out.append({
+                    "tier": idx,
+                    "label": f"R{idx}",
+                    "price": px,
+                    "pct": round(pct, 1),
+                    "rr": round(pct / risk_pct, 1),
+                })
+
+    # Slice strictly <= det_ts so Stage 1 Capture Shorts NEVER leak post-detection candles
+    df_15m = _slice_df_to_detection(_candles_json_to_df(it.get("candles_15m") or []), det_ts, min_rows=10)
+    df_1h = _slice_df_to_detection(_candles_json_to_df(it.get("candles_1h") or []), det_ts, min_rows=8)
+    df_4h = _slice_df_to_detection(_candles_json_to_df(it.get("candles_4h") or []), det_ts, min_rows=8)
+    if df_4h.empty or len(df_4h) < 8:
+        src_4h = df_1h if len(df_1h) >= 16 else df_15m
+        res_4h = _resample_ohlcv_df(src_4h, 4 * 3600 * 1000)
+        if len(res_4h) > len(df_4h):
+            df_4h = res_4h
+    df_1d = _slice_df_to_detection(_candles_json_to_df(it.get("candles_1d") or []), det_ts, min_rows=8)
+    if df_1d.empty or len(df_1d) < 8:
+        src_1d = df_4h if len(df_4h) >= 12 else df_1h
+        res_1d = _resample_ohlcv_df(src_1d, 24 * 3600 * 1000)
+        if len(res_1d) > len(df_1d):
+            df_1d = res_1d
+
+    def _df_to_rows(df_in: pd.DataFrame) -> List[List[float]]:
+        if df_in is None or df_in.empty:
+            return []
+        return [
+            [
+                int(to_float(r["timestamp"], 0)),
+                float(to_float(r["open"], 0.0)),
+                float(to_float(r["high"], 0.0)),
+                float(to_float(r["low"], 0.0)),
+                float(to_float(r["close"], 0.0)),
+                float(to_float(r["volume"], 0.0)),
+            ]
+            for _, r in df_in.iterrows()
+        ]
+
+    coin_meta = dict(it.get("coin_meta") or {}) if isinstance(it.get("coin_meta"), dict) else {}
+    if not coin_meta.get("sector") and it.get("sector"):
+        coin_meta["sector"] = str(it.get("sector"))
+
+    return {
+        "symbol": sym,
+        "ticker": base,
+        "exchange": str(it.get("exchange") or "BINANCE").upper().strip(),
+        "market_type": str(it.get("market_type") or "PERP").upper().strip(),
+        "is_long_term": bool(it.get("is_long_term", False)),
+        "scan_ts_utc": det_ts,
+        "entry_price": ref_p,
+        "invalidation_price": sl_p,
+        "risk_pct": risk_pct,
+        "levels": levels_out,
+        "coin_meta": coin_meta,
+        "context_badges": it.get("context_badges") if isinstance(it.get("context_badges"), dict) else {},
+        "candles_15m": _df_to_rows(df_15m),
+        "candles_4h": _df_to_rows(df_4h),
+        "candles_1d": _df_to_rows(df_1d),
+    }
+
+
+def render_capture_short_1coin(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Stage 1 Production 2K 9:16 Capture Short (1 coin, 12h+ delayed, 30m minimum spacing):
+      - Renders 1440x2560 9:16 MP4 via `shorts_capture_v1.render_stage1_capture_shorts`.
+      - Uploads to YouTube (`#Shorts`, 14-lang localizations, ZERO subtitles/thumbnails -> 0 general-pool units).
+      - Strictly ZERO Operator DM MP4 (구성 A: Operator receives YouTube upload confirmation notification only!).
+    """
+    import shorts_capture_v1 as sc1
+    from copy_master import build_shorts_capture_youtube_meta_dict
+
+    raw_items: List[Dict[str, Any]] = list(payload.get("items") or [])
+    if not raw_items:
+        raise ValueError("yt_short_1coin payload requires at least 1 item")
+    it = raw_items[0]
+    batch_id = str(payload.get("batch_id") or f"SHORT1_{it.get('symbol') or 'COIN'}")
+    s1_payload = _build_stage1_shorts_payload_from_item(it)
+    sym = s1_payload["symbol"]
+
+    out_dir = os.path.join(TMP_VIDEOS_DIR, f"short1_{batch_id.lower()}")
+    os.makedirs(out_dir, exist_ok=True)
+    os.makedirs(TMP_CHARTS_DIR, exist_ok=True)
+
+    render_meta = sc1.render_stage1_capture_shorts(s1_payload, out_dir=out_dir, save_keyframes=False)
+    out_mp4 = str(render_meta["mp4_path"])
+
+    yt_url = ""
+    if str(os.getenv("YT_AUTO_UPLOAD_ENABLED", "false") or "false").strip().lower() in ("1", "true", "yes", "on"):
+        yt_mode = youtube_uploader.get_yt_locale_mode()
+        active_locs = get_active_yt_localization_locales(yt_mode)
+        # Ensure R1-R5 normalized levels from Stage 1 are reflected in YouTube title/description
+        norm_levels = sc1._normalize_levels(s1_payload)
+        meta_item = {**s1_payload, "levels": norm_levels}
+        clean_meta = build_shorts_capture_youtube_meta_dict(meta_item, langs=["en"] + list(active_locs))
+        meta_payload = build_youtube_meta_i18n_json_payload(
+            upload_key=batch_id,
+            symbol=sym,
+            video_path=out_mp4,
+            thumbnail_path="",
+            meta_by_lang=clean_meta,
+            subtitle_paths_by_lang={},
+            locale_mode=yt_mode,
+            category_id="27",
+            upload_category="capture",
+            is_shorts=True,
+        )
+        meta_json_p = write_youtube_meta_i18n_json(meta_payload, os.path.join(TMP_CHARTS_DIR, "youtube_short_meta.json"))
+        yt_res = youtube_uploader.upload_from_meta_json(meta_json_p, cleanup_temp_files=False)
+        yt_url = f"https://youtu.be/{yt_res['video_id']}" if yt_res.get("ok") and yt_res.get("video_id") else ""
+
+    return {
+        "ok": True,
+        "mode": "yt_short_1coin",
+        "video_format": "shorts_2k",
+        "batch_id": batch_id,
+        "symbol": sym,
+        "youtube_url": yt_url,
+        "operator_video_sent": False,
+        "outputs": {"youtube_short": out_mp4},
+    }
+
+
 def render_batch_from_payload(payload_path: str) -> Dict[str, Any]:
     """
     Render delayed video pack from Lightsail-bundled OHLCV JSON with ZERO exchange API calls.
-    Supports two separated modes:
-      - `x_2coin` (2 coins >= 240m each): Renders 2 clips -> lossless -c copy `x_part1.mp4` -> Operator DM ONLY
-        (ZERO YouTube upload, ZERO Free Channel video).
-      - `yt_4coin` (4 coins >= 360m each): Renders 4 clips -> lossless -c copy `youtube_batch.mp4` -> YouTube ONLY
-        (ZERO Free Channel video).
+    Supports three separated modes:
+      - `yt_short_1coin` (1 coin >= 12h, 30m spacing): Renders 2K 9:16 Capture Short -> YouTube ONLY
+        (ZERO Operator DM MP4 per 구성 A, ZERO Free Channel video).
+      - `x_2coin` (legacy 2 coins): Disabled by default (replaced by 4:5 X cards).
+      - `yt_4coin` (legacy 16:9 4-coin pack rollback): Renders 4 clips -> YouTube ONLY.
     """
-    import api as _api_mod
-    import video_signal as _vs_mod
-    import video_signal_v2 as _v2_mod
-    from video_signal_v2 import generate_signal_chart_video_bytes_v2
-
     os.environ["BCS_NO_EXCHANGE_API"] = "1"
 
     with open(payload_path, "r", encoding="utf-8") as f:
         payload = json.load(f)
     raw_items: List[Dict[str, Any]] = list(payload.get("items") or [])
-    mode = str(payload.get("mode") or ("x_2coin" if len(raw_items) == 2 else "yt_4coin")).lower().strip()
+    mode = str(payload.get("mode") or ("x_2coin" if len(raw_items) == 2 else ("yt_short_1coin" if len(raw_items) == 1 else "yt_4coin"))).lower().strip()
     is_x_mode = (mode == "x_2coin")
+    vid_fmt = str(payload.get("video_format") or get_yt_video_format()).strip().lower()
+    if mode == "yt_short_1coin" or (not is_x_mode and len(raw_items) == 1 and vid_fmt == "shorts_2k"):
+        return render_capture_short_1coin(payload)
+
+    import api as _api_mod
+    import video_signal as _vs_mod
+    import video_signal_v2 as _v2_mod
+    from video_signal_v2 import generate_signal_chart_video_bytes_v2
+
     req_count = 2 if is_x_mode else 4
     items = raw_items[:req_count]
     batch_id = str(payload.get("batch_id") or ("X2" if is_x_mode else "BATCH"))
