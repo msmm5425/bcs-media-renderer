@@ -885,9 +885,11 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
                 self.assertTrue(rx._send_operator_document("op:tok", "999", str(fake_png), "card_4k.png", "cap"))
                 self.assertEqual(m_post.call_count, 2)
 
-        # Workflow isolation & E-1 commit_sha ref pinning check + 3-2 per-batch concurrency group + bundled local assets
+        # Workflow isolation & K-1 KV primary / Git commit_sha fallback check + 3-2 per-batch concurrency group
         wf_x = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "render_x_cards.yml").read_text(encoding="utf-8")
-        self.assertIn("group: bcs-x-cards-${{ github.event.client_payload.commit_sha || github.run_id }}", wf_x)
+        self.assertIn("group: bcs-x-cards-${{ github.event.client_payload.payload_id || github.event.client_payload.commit_sha || github.run_id }}", wf_x)
+        self.assertIn("client_payload.payload_id", wf_x)
+        self.assertIn("X-Media-Queue-Secret", wf_x)
         self.assertIn("client_payload.commit_sha", wf_x)
         self.assertIn("?ref=${PAYLOAD_REF}", wf_x)
 
@@ -1264,14 +1266,19 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
             self.assertIn("Free trial event is now live.", sre.build_report_shorts_x_post("top4", json.loads(Path(top4_p).read_text(encoding="utf-8"))))
             self.assertIn("Free trial event is now live.", sre.build_report_shorts_x_post("weekly", json.loads(Path(wk_p).read_text(encoding="utf-8"))))
 
-        # 5) All 3 media workflows enforce commit_sha pinning, YT_VIDEO_FORMAT=shorts_2k, and L-2=50/day
+        # 5) All 4 media workflows enforce K-1 KV primary fetch + Git commit_sha fallback, YT_VIDEO_FORMAT=shorts_2k, and L-2=50/day
         wf_dir = Path(__file__).resolve().parent.parent / ".github" / "workflows"
-        for wf_name in ("render_batch_video.yml", "render_top4_profit.yml", "render_weekly_review.yml"):
+        for wf_name in ("render_x_cards.yml", "render_batch_video.yml", "render_top4_profit.yml", "render_weekly_review.yml"):
             wf_txt = (wf_dir / wf_name).read_text(encoding="utf-8")
+            self.assertIn("client_payload.payload_id", wf_txt, f"KV payload_id missing in {wf_name}")
+            self.assertIn("MEDIA_QUEUE_READ_SECRET", wf_txt, f"KV read secret missing in {wf_name}")
+            self.assertIn("X-Media-Queue-Secret", wf_txt, f"KV auth header missing in {wf_name}")
+            self.assertIn("WORKER_MEDIA_QUEUE_URL", wf_txt, f"KV worker url missing in {wf_name}")
             self.assertIn("client_payload.commit_sha", wf_txt)
             self.assertIn("?ref=${PAYLOAD_REF}", wf_txt)
-            self.assertIn("YT_VIDEO_FORMAT", wf_txt)
-            self.assertIn("YT_DAILY_MAX_UPLOADS", wf_txt)
+            if wf_name != "render_x_cards.yml":
+                self.assertIn("YT_VIDEO_FORMAT", wf_txt)
+                self.assertIn("YT_DAILY_MAX_UPLOADS", wf_txt)
 
 
 if __name__ == "__main__":

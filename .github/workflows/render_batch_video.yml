@@ -6,9 +6,14 @@ on:
   workflow_dispatch:
     inputs:
       payload_path:
-        description: "Relative path inside private dual-engine-core (e.g. queue/x_payload.json)"
+        description: "Relative path inside private dual-engine-core (e.g. queue/yt_short_payload.json)"
         required: false
-        default: "queue/x_payload.json"
+        default: "queue/yt_short_payload.json"
+        type: string
+      payload_id:
+        description: "Cloudflare KV media buffer payload_id (preferred over Git payload_path)"
+        required: false
+        default: ""
         type: string
 
 permissions:
@@ -66,20 +71,32 @@ jobs:
           restore-keys: |
             yt-quota-state-
 
-      - name: Fetch pre-bundled OHLCV payload ephemerally from private core
+      - name: Fetch pre-bundled OHLCV payload ephemerally (KV buffer primary, Git fallback)
         env:
+          MEDIA_QUEUE_READ_SECRET: ${{ secrets.MEDIA_QUEUE_READ_SECRET }}
+          WORKER_MEDIA_QUEUE_URL: ${{ vars.WORKER_MEDIA_QUEUE_URL || 'https://scanner-bot-worker.bcs-scanner.workers.dev/internal/media-queue' }}
+          PAYLOAD_ID: ${{ github.event.client_payload.payload_id || inputs.payload_id || '' }}
           CORE_READ_PAT: ${{ secrets.CORE_READ_PAT }}
           CORE_REPO: msmm5425/dual-engine-core
           PAYLOAD_REL: ${{ github.event.client_payload.payload_path || inputs.payload_path || 'queue/yt_short_payload.json' }}
           PAYLOAD_REF: ${{ github.event.client_payload.commit_sha || 'main' }}
         run: |
           set -euo pipefail
-          curl -fsSL \
-            -H "Authorization: Bearer ${CORE_READ_PAT}" \
-            -H "Accept: application/vnd.github.raw+json" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/${CORE_REPO}/contents/${PAYLOAD_REL}?ref=${PAYLOAD_REF}" \
-            -o /tmp/bcs_payload.json
+          if [ -n "${PAYLOAD_ID}" ]; then
+            echo "Fetching OHLCV payload from Cloudflare KV buffer (id=${PAYLOAD_ID})"
+            curl -fsSL \
+              -H "X-Media-Queue-Secret: ${MEDIA_QUEUE_READ_SECRET}" \
+              "${WORKER_MEDIA_QUEUE_URL}?id=${PAYLOAD_ID}" \
+              -o /tmp/bcs_payload.json
+          else
+            echo "Fetching OHLCV payload from private core Git fallback (ref=${PAYLOAD_REF})"
+            curl -fsSL \
+              -H "Authorization: Bearer ${CORE_READ_PAT}" \
+              -H "Accept: application/vnd.github.raw+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "https://api.github.com/repos/${CORE_REPO}/contents/${PAYLOAD_REL}?ref=${PAYLOAD_REF}" \
+              -o /tmp/bcs_payload.json
+          fi
           python -c 'import json; d=json.load(open("/tmp/bcs_payload.json")); print("Payload ready: mode=" + str(d.get("mode", "auto")) + " items=" + str(len(d.get("items", []))))'
 
       - name: Render 2K Shorts / delayed video pack & publish (ZERO exchange API calls)
