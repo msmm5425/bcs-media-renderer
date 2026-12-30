@@ -1001,10 +1001,11 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
             ):
                 res_fb = rx.run_x_cards_from_payload(str(pl_fb))
             self.assertEqual(res_fb["sent"], 0)
-            self.assertEqual(len(sent_fb_msgs), 1)
+            self.assertEqual(len(sent_fb_msgs), 2)
             self.assertIn("카드 PNG 전송 실패", sent_fb_msgs[0][0])
             self.assertIn("R2 저항 도달", sent_fb_msgs[0][0])
             self.assertEqual(len(sent_fb_msgs[0][1]["inline_keyboard"]), 3)
+            self.assertIn("X 카드 렌더/전송 일부 오류", sent_fb_msgs[1][0])
 
         # R-1 (@bcs_scn BIO + X SVG badge across all 3 variants), R-5 (R1 already touched peak note), E-3 (per-item error isolation)
         for v_name in ("RESISTANCE_MAP", "EARLY_R2", "EARLY_PEAK"):
@@ -1031,10 +1032,12 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
                 Path(p_arg).write_bytes(b"\x89PNG\r\n\x1a\n")
                 return p_arg
 
+            err_alerts_iso = []
             with (
                 mock.patch.dict(os.environ, {"BCS_OFFLINE_TEST": "1", "OPERATOR_BOT_TOKEN": "op:tok", "OPERATOR_CHAT_ID": "999", "OPERATOR_DM_ENABLED": "true"}, clear=False),
                 mock.patch.object(rx, "render_x_card_png", side_effect=_fake_render),
                 mock.patch.object(rx, "_send_operator_document", return_value=True) as m_doc_iso,
+                mock.patch.object(rx, "_send_operator_message", side_effect=lambda *a: err_alerts_iso.append(a[2]) or True),
             ):
                 res_iso = rx.run_x_cards_from_payload(str(pl_iso))
             self.assertTrue(res_iso["ok"])
@@ -1043,6 +1046,51 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
             self.assertEqual(m_doc_iso.call_count, 1)
             self.assertEqual(len(res_iso["errors"]), 1)
             self.assertIn("BADUSDT", res_iso["errors"][0])
+            # 3-1: Isolated render/send failure notifies Operator with a concise 1-line warning!
+            self.assertEqual(len(err_alerts_iso), 1)
+            self.assertIn("X 카드 렌더/전송 일부 오류", err_alerts_iso[0])
+            self.assertIn("BADUSDT", err_alerts_iso[0])
+
+        # P1 (2-7: direct R3-R5 jump showcases actual tier & peak % without leaking R3-R5 target prices) & P4 (pullback & near-SL operator notes)
+        it_r4_jump = rx.normalize_x_card_item(
+            {
+                "symbol": "JUMPUSDT", "exchange": "BINANCE", "card_type": "MILESTONE_R2",
+                "detected_at": det_ts, "updated_at": det_ts + 20 * 3600,
+                "ref_price": 100.0, "sl_price": 94.0, "live_price": 110.0,
+                "peak_price_7d": 142.0, "peak_pct_7d": 42.0, "highest_level_crossed": 4,
+                "levels": levels, "candles_15m": candles, "candles_1h": candles[:30],
+                "context_badges": {"FLOW": "ALIGN", "CROWD": "BAL", "RS": "LEAD", "TAKER": "BID"},
+            },
+            fetch_icon=False,
+            allow_synthetic=False,
+        )
+        html_r4 = rx.build_x_card_html(it_r4_jump)
+        self.assertIn("R4 RESISTANCE REACHED", html_r4)
+        self.assertIn("+42.0% · R4 REACHED", html_r4)
+        self.assertIn("R4 Reached", html_r4)
+        self.assertIn("+42.0% PEAK", html_r4)
+        # R4 exact target price (130.000) remains gated behind Live Dashboard!
+        self.assertNotIn("130.000", html_r4)
+        sp_r4 = rx.build_operator_card_delivery_spec(it_r4_jump)
+        self.assertIn("R4 Resistance Reached (Peak +42.0%)", sp_r4["post_text"])
+        self.assertIn("R4 도달 마일스톤 카드 (+42.0%)", sp_r4["photo_caption"])
+        # P4 (1-5 / 1-11): live_price 110 < R2 115*0.985 adds pullback operator reference note
+        self.assertIn("조정 중", sp_r4["photo_caption"])
+
+        # P4 (1-9): RESISTANCE_MAP at live_pct <= -3.5% adds near-invalidation operator check warning (NOT inside image!)
+        it_near_sl = rx.normalize_x_card_item(
+            {
+                "symbol": "DIPUSDT", "exchange": "BINANCE", "card_type": "RESISTANCE_MAP",
+                "detected_at": det_ts, "ref_price": 100.0, "sl_price": 94.0, "live_price": 95.2,
+                "levels": levels, "candles_15m": candles,
+            },
+            fetch_icon=False,
+            allow_synthetic=False,
+        )
+        sp_near_sl = rx.build_operator_card_delivery_spec(it_near_sl)
+        self.assertIn("12h 현재가 -4.8%", sp_near_sl["photo_caption"])
+        self.assertIn("게시 전 확인 권장", sp_near_sl["photo_caption"])
+        self.assertNotIn("-4.8%", rx.build_x_card_html(it_near_sl))
 
         root_assets = Path(__file__).resolve().parent.parent / "assets"
         self.assertTrue((root_assets / "bull_logo.png").exists())

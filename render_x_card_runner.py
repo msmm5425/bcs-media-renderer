@@ -430,6 +430,12 @@ def normalize_x_card_item(
         except Exception:
             icon_b64 = ""
 
+    live_px = to_float(raw_item.get("live_price"), 0.0)
+    live_pct: Optional[float] = None
+    if live_px > 0 and ref_p > 0:
+        raw_live_pct = ((ref_p - live_px) / ref_p * 100.0) if lv_info["is_short"] else ((live_px - ref_p) / ref_p * 100.0)
+        live_pct = round(raw_live_pct, 1)
+
     return {
         "signal_id": str(raw_item.get("signal_id") or f"{sym}_{det_ts}"),
         "symbol": sym,
@@ -445,6 +451,8 @@ def normalize_x_card_item(
         "scan_utc": _fmt_scan_utc(det_ts),
         "ref_price": ref_p,
         "sl_price": sl_p,
+        "live_price": live_px if live_px > 0 else None,
+        "live_pct": live_pct,
         "sl_pct_signed": lv_info["sl_pct_signed"],
         "risk_pct": lv_info["risk_pct"],
         "r1": r1,
@@ -507,13 +515,25 @@ def build_x_card_post_text(item: Dict[str, Any]) -> str:
     r2_s = _fmt_price_adaptive(r2["price"])
     peak_s = _fmt_price_adaptive(item["peak_price"])
 
+    highest_lv = int(item.get("highest_lv") or 0)
+    peak_pct = float(item.get("peak_pct") or 0.0)
+    is_r3_plus_jump = bool(variant in ("MILESTONE_R2", "EARLY_R2") and highest_lv >= 3 and peak_pct > float(r2["pct"]))
+
     if variant == "MILESTONE_R2":
-        post = (
-            f"${ticker} ({sym}) — R2 Resistance Reached (+{r2['pct']:.1f}%)\n\n"
-            f"Scan Ref: {ref_s} → R2: {r2_s} | Invalidation: {inv_s} (Intact)\n\n"
-            f"Tracking R3–R5 Extended Map (up to +{r5['pct']:.1f}%) live on Bull Engine Dashboard — real-time access guide in our free Telegram (@bcs_scn bio).\n"
-            "Be sure to check our upcoming YouTube peak recap video for the exact scanner detection criteria. NFA."
-        )
+        if is_r3_plus_jump:
+            post = (
+                f"${ticker} ({sym}) — R{highest_lv} Resistance Reached (Peak +{peak_pct:.1f}%)\n\n"
+                f"Scan Ref: {ref_s} → Cleared R2 ({r2_s}) · Peak +{peak_pct:.1f}% | Invalidation: {inv_s} (Intact)\n\n"
+                f"Tracking R3–R5 Extended Map (up to +{r5['pct']:.1f}%) live on Bull Engine Dashboard — real-time access guide in our free Telegram (@bcs_scn bio).\n"
+                "Be sure to check our upcoming YouTube peak recap video for the exact scanner detection criteria. NFA."
+            )
+        else:
+            post = (
+                f"${ticker} ({sym}) — R2 Resistance Reached (+{r2['pct']:.1f}%)\n\n"
+                f"Scan Ref: {ref_s} → R2: {r2_s} | Invalidation: {inv_s} (Intact)\n\n"
+                f"Tracking R3–R5 Extended Map (up to +{r5['pct']:.1f}%) live on Bull Engine Dashboard — real-time access guide in our free Telegram (@bcs_scn bio).\n"
+                "Be sure to check our upcoming YouTube peak recap video for the exact scanner detection criteria. NFA."
+            )
     elif variant == "MILESTONE_PEAK":
         post = (
             f"${ticker} ({sym}) — Strategy Closed · Peak +{item['peak_pct']:.1f}%\n\n"
@@ -523,19 +543,32 @@ def build_x_card_post_text(item: Dict[str, Any]) -> str:
             "Full 12h delayed archive & real-time access guide → @bcs_scn bio. NFA."
         )
     elif variant == "EARLY_R2":
-        hdr = (
-            f"${ticker} ({sym}) — Real-Time Scanner Alert · Early R2 Breakout\n"
-            f"Already cleared R2 (+{r2['pct']:.1f}%) ahead of our 12h delayed X release.\n\n"
-            if item.get("early_trigger")
-            else (
-                f"${ticker} ({sym}) — Real-Time Scanner Alert · 12h Delayed Release\n"
-                f"Already cleared R2 (+{r2['pct']:.1f}%) before our 12h delayed X release.\n\n"
+        if is_r3_plus_jump:
+            hdr = (
+                f"${ticker} ({sym}) — Real-Time Scanner Alert · Early R{highest_lv} Breakout\n"
+                f"Already cleared R{highest_lv} (Peak +{peak_pct:.1f}%) ahead of our 12h delayed X release.\n\n"
+                if item.get("early_trigger")
+                else (
+                    f"${ticker} ({sym}) — Real-Time Scanner Alert · 12h Delayed Release\n"
+                    f"Already cleared R{highest_lv} (Peak +{peak_pct:.1f}%) before our 12h delayed X release.\n\n"
+                )
             )
-        )
+            mid_line = f"Scan Ref: {ref_s} → Cleared R2 ({r2_s}) · Peak +{peak_pct:.1f}% | Invalidation: {inv_s}\n\n"
+        else:
+            hdr = (
+                f"${ticker} ({sym}) — Real-Time Scanner Alert · Early R2 Breakout\n"
+                f"Already cleared R2 (+{r2['pct']:.1f}%) ahead of our 12h delayed X release.\n\n"
+                if item.get("early_trigger")
+                else (
+                    f"${ticker} ({sym}) — Real-Time Scanner Alert · 12h Delayed Release\n"
+                    f"Already cleared R2 (+{r2['pct']:.1f}%) before our 12h delayed X release.\n\n"
+                )
+            )
+            mid_line = f"Scan Ref: {ref_s} → R2: {r2_s} | Invalidation: {inv_s}\n\n"
         post = (
             hdr
-            + f"Scan Ref: {ref_s} → R2: {r2_s} | Invalidation: {inv_s}\n\n"
-            "Missed this move? No worries—full R3–R5 Live Dashboard & real-time access guide are in our free Telegram (@bcs_scn bio).\n"
+            + mid_line
+            + "Missed this move? No worries—full R3–R5 Live Dashboard & real-time access guide are in our free Telegram (@bcs_scn bio).\n"
             "Be sure to check our upcoming YouTube peak recap video for the exact scanner detection criteria. NFA."
         )
     elif variant == "EARLY_PEAK":
@@ -663,20 +696,26 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
 
     # Status pill, canvas ambient glow, outer A-2 metallic frame, brand strip right metric, pro 2-line bento cards, CTA
     header_handle_html = ""
+    highest_lv = int(item.get("highest_lv") or 0)
+    is_r3_plus = bool(variant == "EARLY_R2" and highest_lv >= 3 and peak_pct > float(r2["pct"]))
     if variant == "EARLY_R2":
         canvas_glow_cls = "glow-emerald"
         frame_cls = "frame-emerald"
         pill_cls = "pill-emerald"
-        pill_txt = "R2 RESISTANCE REACHED"
+        # P1 (2-7): When coin jumps directly to R3–R5, showcase actual tier & peak % (while keeping R3–R5 target prices gated!)
+        r_badge_lv = highest_lv if is_r3_plus else 2
+        r_badge_pct = peak_pct if is_r3_plus else float(r2["pct"])
+        pill_txt = f"R{r_badge_lv} RESISTANCE REACHED"
         brand_right_html = (
             f'<div class="br-stack">'
-            f'<div class="br-big br-emerald">+{r2["pct"]:.1f}%</div>'
-            f'<div class="br-sub">R2 REACHED</div>'
+            f'<div class="br-big br-emerald">+{r_badge_pct:.1f}%</div>'
+            f'<div class="br-sub">R{r_badge_lv} REACHED</div>'
             f"</div>"
         )
         # (label, value, micro_pill_text, card_extra_cls, accent_cls, val_cls, pill_cls)
+        milestone_micro = f"+{peak_pct:.1f}% PEAK" if is_r3_plus else _fmt_price_adaptive(r2["price"])
         bento_cards = [
-            ("MILESTONE", "R2 Reached", _fmt_price_adaptive(r2["price"]), "", "acc-emerald", "val-emerald", "mp-emerald"),
+            ("MILESTONE", f"R{r_badge_lv} Reached", milestone_micro, "", "acc-emerald", "val-emerald", "mp-emerald"),
             ("SCAN REFERENCE", _fmt_price_adaptive(ref_p), "LOCKED UTC", "", "acc-slate", "val-white", "mp-slate"),
             ("INVALIDATION", _fmt_price_adaptive(sl_p), f"-{item['risk_pct']:.1f}% · INTACT", "", "acc-red", "val-red", "mp-red"),
             ("EXTENDED MAP", "R3–R5 Live", f"UP TO +{r5['pct']:.1f}%", "bcard-gold", "acc-gold", "val-gold", "mp-gold"),
@@ -785,9 +824,11 @@ def build_x_card_html(item: Dict[str, Any]) -> str:
     chart_status_html = ""
     if has_ctx_badges:
         if variant == "EARLY_R2":
+            r_top_lv = highest_lv if is_r3_plus else 2
+            r_top_pct = peak_pct if is_r3_plus else float(r2["pct"])
             chart_status_html = (
                 f'<div class="chart-status-pill csp-emerald">'
-                f'<span class="csp-dot"></span><span>+{r2["pct"]:.1f}% · R2 REACHED</span></div>'
+                f'<span class="csp-dot"></span><span>+{r_top_pct:.1f}% · R{r_top_lv} REACHED</span></div>'
             )
         elif variant == "EARLY_PEAK":
             chart_status_html = (
@@ -2455,19 +2496,24 @@ def build_operator_card_delivery_spec(item: Dict[str, Any]) -> Dict[str, Any]:
     intent_url = build_x_card_intent_url(post_text)
     is_milestone = item["variant"] in ("MILESTONE_R2", "MILESTONE_PEAK")
 
+    highest_lv_spec = int(item.get("highest_lv") or 0)
+    is_r3_spec = bool(item["variant"] in ("EARLY_R2", "MILESTONE_R2") and highest_lv_spec >= 3 and float(item["peak_pct"]) > float(item["r2"]["pct"]))
+    r_disp_lv = highest_lv_spec if is_r3_spec else 2
+    r_disp_pct = float(item["peak_pct"]) if is_r3_spec else float(item["r2"]["pct"])
+
     variant_ko = {
         "RESISTANCE_MAP": "신규 포착 (RESISTANCE MAP)",
         "EARLY_R2": (
-            f"조기 R2 돌파 즉시 카드 (+{item['r2']['pct']:.1f}%)"
+            f"조기 R{r_disp_lv} 돌파 즉시 카드 (+{r_disp_pct:.1f}%)"
             if item.get("early_trigger")
-            else f"조기 R2 도달 (+{item['r2']['pct']:.1f}%)"
+            else f"조기 R{r_disp_lv} 도달 (+{r_disp_pct:.1f}%)"
         ),
         "EARLY_PEAK": (
             f"조기 전략종료 즉시 카드 (피크 +{item['peak_pct']:.1f}%)"
             if item.get("early_trigger")
             else f"조기 전략종료 (피크 +{item['peak_pct']:.1f}%)"
         ),
-        "MILESTONE_R2": f"R2 도달 마일스톤 카드 (+{item['r2']['pct']:.1f}%)",
+        "MILESTONE_R2": f"R{r_disp_lv} 도달 마일스톤 카드 (+{r_disp_pct:.1f}%)",
         "MILESTONE_PEAK": f"전략종료 마일스톤 카드 (피크 +{item['peak_pct']:.1f}%)",
     }.get(item["variant"], item["variant"])
 
@@ -2481,6 +2527,20 @@ def build_operator_card_delivery_spec(item: Dict[str, Any]) -> Dict[str, Any]:
         if item.get("r1_already_touched")
         else ""
     )
+    # P4 (1-5, 1-11, 1-9): Operator-only Telegram caption notes (cards ALWAYS stay Peak-Discovery enabled!)
+    live_px_s = item.get("live_price")
+    live_pct_s = item.get("live_pct")
+    operator_state_note = ""
+    if item["variant"] in ("EARLY_R2", "MILESTONE_R2") and live_px_s and live_pct_s is not None:
+        if float(live_px_s) < float(item["r2"]["price"]) * 0.985:
+            operator_state_note = (
+                f"\n📌 <i>참고: R{r_disp_lv} 피크(+{item['peak_pct']:.1f}%) 달성 후 현재가 {float(live_pct_s):+.1f}% 조정 중</i>"
+            )
+    elif item["variant"] == "RESISTANCE_MAP" and live_pct_s is not None and float(live_pct_s) <= -3.5:
+        operator_state_note = (
+            f"\n⚠️ <i>12h 현재가 {float(live_pct_s):+.1f}% (무효화 -{item['risk_pct']:.1f}% 근접 · 게시 전 확인 권장)</i>"
+        )
+
     if is_milestone:
         sub_note = f"실시간 스캐너 마일스톤 카드 (SCAN {html.escape(item['scan_utc'])})"
     elif item["variant"] in ("EARLY_R2", "EARLY_PEAK") and item.get("early_trigger"):
@@ -2489,7 +2549,7 @@ def build_operator_card_delivery_spec(item: Dict[str, Any]) -> Dict[str, Any]:
         sub_note = f"실시간 스캐너 감지 알림 · 12시간 지연 공개 (SCAN {html.escape(item['scan_utc'])})"
     meta_header = (
         f"🃏 <b>${html.escape(item['ticker'])} ({html.escape(item['exchange'])})</b> · <b>{html.escape(variant_ko)}</b>{r1_note}\n"
-        f"<i>{sub_note} · 무손실 4K {CARD_OUTPUT_WIDTH}×{CARD_OUTPUT_HEIGHT} PNG</i>{r1_detail_line}"
+        f"<i>{sub_note} · 무손실 4K {CARD_OUTPUT_WIDTH}×{CARD_OUTPUT_HEIGHT} PNG</i>{r1_detail_line}{operator_state_note}"
     )
 
     if is_milestone:
@@ -2689,6 +2749,20 @@ def run_x_cards_from_payload(payload_path: str, *, dry_run_dir: str = "") -> Dic
             err_msg = f"{sym_dbg}:{str(item_exc)[:180]}"
             errors.append(err_msg)
             print(f"[render_x_card_runner] isolated item error ({err_msg})")
+
+    # 3-1: Surface silent Actions render/send failures to Operator @an_roro_bot as a single concise line
+    if errors and not dry_run_dir and op_dm_enabled and op_token and op_chat_id:
+        try:
+            err_summary = " | ".join(errors[:5])
+            if len(errors) > 5:
+                err_summary += f" (+{len(errors) - 5} more)"
+            _send_operator_message(
+                op_token,
+                op_chat_id,
+                f"⚠️ <b>X 카드 렌더/전송 일부 오류 ({len(errors)}건)</b>\n<code>{html.escape(err_summary)}</code>",
+            )
+        except Exception as alert_exc:
+            print(f"[render_x_card_runner] operator error alert failed: {alert_exc}")
 
     return {"ok": rendered > 0 or not raw_items, "rendered": rendered, "sent": sent, "files": files, "errors": errors}
 
