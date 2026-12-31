@@ -1147,7 +1147,7 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
             self.assertEqual(yu.get_yt_daily_max_uploads(), 50)
             self.assertEqual(yu.get_yt_capture_daily_max_uploads(), 50)
 
-        with tempfile.TemporaryDirectory() as td_q:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td_q:
             q_path = os.path.join(td_q, "yt_quota.json")
             vid_p = os.path.join(td_q, "short.mp4")
             Path(vid_p).write_bytes(b"\x00" * 4096)
@@ -1171,6 +1171,13 @@ class TestMediaRendererPublicRepo(unittest.TestCase):
             fake_notif = mock.Mock(send_telegram_single=lambda txt, **kw: tg_msgs.append(txt))
             with mock.patch.dict(os.environ, {"YT_AUTO_UPLOAD_ENABLED": "true", "YT_PRIVACY_STATUS": "public"}, clear=False):
                 up_res = yu.upload_from_meta_json(mj_p, youtube_service=fake_yt, quota_state_path=q_path, notif_mod=fake_notif, cleanup_temp_files=False)
+            # Release MediaFileUpload file handle cleanly on Windows before TemporaryDirectory cleanup
+            try:
+                mb = (fake_yt.videos.return_value.insert.call_args.kwargs or {}).get("media_body")
+                if mb is not None and getattr(mb, "_fd", None) is not None:
+                    mb._fd.close()
+            except Exception:
+                pass
             self.assertTrue(up_res["ok"])
             self.assertEqual(up_res["units_used"], 0)
             self.assertEqual(up_res["daily_uploads"], 13)
